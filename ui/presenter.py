@@ -21,7 +21,7 @@ from net.ids import Signal
 from ui.display import Color
 
 
-from data.keys import item_to_key, move_to_key, pkm_to_key
+from data.keys import icon_key, item_to_key, move_to_key, pkm_to_key
 
 from ui.format import (
     _STATUS_BADGES,
@@ -309,7 +309,7 @@ class Presenter:
                             and pkm['alive']),
                 'tip': pkm_to_tip(pkm),
                 'colour': _rgb_csv(hp_rgb(hp_perc)),
-                'picture': pkm_to_key(pkm['name']) + '.png',
+                'picture': icon_key(pkm['name']) + '.png',
                 'name': pkm['name'],
                 'hp_line': str(pkm['hp']) + '/' + str(pkm['maxhp']),
                 'faint': not pkm['alive'],

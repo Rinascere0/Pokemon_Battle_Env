@@ -83,7 +83,7 @@ from data.pokedex import pokedex
 from ui.display import Color, names
 
 
-from data.keys import pkm_to_key
+from data.keys import icon_key, pkm_to_key
 
 
 from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
@@ -369,6 +369,101 @@ def _shown_with(presenter, state, asked, beat=None, me=None, **flags):
     return view, presenter.prompts(asked, me=me, round_no=view['round']), cues, fields
 
 
+_ASSET_SPRITES = None    # the file names under resource/assets/pkm/, listed once
+_ASSET_ICONS = None      # icon/<file> -> bytes, read from icon.zip once
+
+
+def _asset_root(*parts):
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        'resource', 'assets', *parts)
+
+
+def _asset_sprite_files():
+    global _ASSET_SPRITES
+    if _ASSET_SPRITES is None:
+        try:
+            _ASSET_SPRITES = set(os.listdir(_asset_root('pkm')))
+        except OSError:                        # the assets are not there
+            _ASSET_SPRITES = set()
+    return _ASSET_SPRITES
+
+
+def _icon_entry(name):
+    """An entry of ``icon.zip`` (``icon/<file>``) as bytes, or None.  Read once, shared by every
+    page; the desktop client unpacks the same zip into ``resource/icon/`` on its first start."""
+    global _ASSET_ICONS
+    if _ASSET_ICONS is None:
+        icons = {}
+        try:
+            with zipfile.ZipFile(_asset_root('icon.zip')) as archive:
+                for entry in archive.namelist():
+                    if entry.startswith('icon/') and _ICON_NAME.match(entry[5:]):
+                        icons[entry[5:]] = archive.read(entry)
+        except (OSError, zipfile.BadZipFile):
+            pass
+        _ASSET_ICONS = icons
+    return _ASSET_ICONS.get(name)
+
+
+def _sprite_file_of(name):
+    """The sprite file of ``name`` as the assets have it, or None: a form without a sprite
+    of its own (Gastrodon-East) gets the one of its species (pending issue 142)."""
+    fname = str(name).replace(' ', '-').lower() + '.gif'
+    if fname not in _asset_sprite_files():
+        fname = str(name).rsplit('-', 1)[0].replace(' ', '-').lower() + '.gif'
+        if fname not in _asset_sprite_files():
+            return None
+    return fname
+
+
+def sprite_url_of(name):
+    """Where the front sprite of ``name`` is served from (``/assets/pkm/<name>.gif``), or
+    None when the assets have none."""
+    fname = _sprite_file_of(name)
+    return None if fname is None else 'assets/pkm/' + quote(fname)
+
+
+def _icon_is_picture(key):
+    data = _icon_entry(key + '.png')
+    return data is not None and data.startswith(b'\x89PNG\r\n\x1a\n')
+
+
+def _icon_file_of(name):
+    """The file of ``name``'s small icon as ``icon.zip`` has it, or None: a form with no icon
+    of its own gets that of its species, and an entry that is not a picture (``icon.zip`` holds
+    a few 404 pages) counts as missing -- for the form and for the species (pending issues 98,
+    99 and 100).  As ``team_art.mini_icon`` resolves them."""
+    key = icon_key(name)
+    if not _icon_is_picture(key) and '-' in str(name):   # a form: its species' icon
+        key = icon_key(str(name).rsplit('-', 1)[0])
+    return key + '.png' if _icon_is_picture(key) else None
+
+
+def icon_url_of(name):
+    """Where the small icon of ``name`` is served from (``/assets/icon/<key>.png``), or
+    None when the assets have none that is a picture."""
+    key = _icon_file_of(name)
+    return None if key is None else 'assets/icon/' + key
+
+
+def _asset_urls(view):
+    """The pictures of a view model become the files the assets really have (pending issues
+    100 and 142): a form without art of its own gets that of its species, an entry that is not
+    a picture gets none -- what the setup dialog's previews already showed.  The switch slots
+    take the small icons of ``icon.zip``, the two team rows the sprites of ``pkm/``; the page
+    prefixes the directories as it did (web/battle.js)."""
+    if not isinstance(view, dict):
+        return
+    for slot in view.get('switch', ()):
+        slot['picture'] = _icon_file_of(slot['name']) or ''
+    for row in ('team', 'foe_team'):
+        for one in view.get(row, ()):
+            # the foe's entries carry no name (the view model does not have one): their picture
+            # already is the file's name, and the file's name round-trips through the same rule
+            fname = _sprite_file_of(one.get('name') or one['picture'][:-4])
+            one['picture'] = fname or ''
+
+
 class PageView(object):
     """What the server works out for the battle window of one page, as the desktop window works it out for itself
     (``ui/battle_window.py``: ``present`` and ``_refresh_prompt``): with each message of the seat the page is given its
@@ -425,7 +520,10 @@ class PageView(object):
             self._log('the view of a message for the page could not be worked out: %r' % e)
             return message
         message['view'], message['prompts'] = view, prompts
+        _asset_urls(view)
         if beat is not None:
+            for cue in cues or ():
+                _asset_urls(cue)
             message['cues'] = cues
             if any(field is not None for field in fields):
                 message['fields'] = fields
@@ -447,6 +545,9 @@ def views_of_replay(snapshots, online, replay_only):
             asked = snap['action_required']
         view, prompts, cues, field = _shown_with(presenter, snap['state'], asked, snap.get('beat'), None,
                                                  replay_only=bool(replay_only), replaying=True)
+        _asset_urls(view)
+        for cue in cues or ():
+            _asset_urls(cue)
         out['views'].append(view)
         out['prompts'].append(prompts)
         out['cues'].append(cues)
@@ -1693,6 +1794,20 @@ class WebServer(object):
         self._send_file(handler, os.path.join(lobby_games.POKESHARK_WEB, name), kind, 'no-cache', [], head,
                         revalidate=True)
 
+    def _sprite_path(self, parts, prefix):
+        """The file of ``/assets/pkm/...`` as the assets have it: a form without a sprite of its
+        own (Gastrodon-East) is served its species' (pending issue 142), the same rule the setup
+        dialog's preview and ``sprite_url`` follow.  Nothing else falls back."""
+        name = parts[-1]
+        path = self._asset_root(*prefix, name)
+        if not os.path.isfile(path) and '-' in name:
+            stem, dot, ext = name.rpartition('.')
+            fallen = stem.rsplit('-', 1)[0] + dot + ext
+            path = self._asset_root(*prefix, fallen)
+            if not os.path.isfile(path):
+                path = self._asset_root(*prefix, name)     # the 404 says the missing name
+        return path
+
     def asset(self, handler, rest, head):
         """``/assets/...``: the art under ``resource/`` (and the animations of ``resource/assets/fx/``)."""
         parts = rest.split('/')
@@ -1702,9 +1817,9 @@ class WebServer(object):
         elif parts == ['bg.png']:
             path = self._random_backdrop()
         elif len(parts) == 2 and parts[0] == 'pkm' and _SPRITE_NAME.match(parts[1]):
-            path = self._asset_root('pkm', parts[1])
+            path = self._sprite_path(parts, ['pkm'])
         elif len(parts) == 3 and parts[:2] == ['pkm', 'back'] and _SPRITE_NAME.match(parts[2]):
-            path = self._asset_root('pkm', 'back', parts[2])
+            path = self._sprite_path(parts[1:], ['pkm', 'back'])
         elif len(parts) == 2 and parts[0] == 'icon' and _ICON_NAME.match(parts[1]):
             data = self._icon(parts[1])
             if data is not None:
@@ -1752,56 +1867,19 @@ class WebServer(object):
         return self._asset_root('bg.png')
 
     def _sprite_files(self):
-        with self._lock:
-            if self._sprites is None:
-                try:
-                    self._sprites = set(os.listdir(self._asset_root('pkm')))
-                except OSError:                # the assets are not there
-                    self._sprites = set()
-            return self._sprites
+        return _asset_sprite_files()
 
     def sprite_url(self, name):
-        """Where the front sprite of ``name`` is served from (``/assets/pkm/<name>.gif``), or
-        None when the assets have none."""
-        fname = str(name).replace(' ', '-').lower() + '.gif'
-        if fname not in self._sprite_files():
-            fname = str(name).rsplit('-', 1)[0].replace(' ', '-').lower() + '.gif'
-            if fname not in self._sprite_files():
-                return None
-        return 'assets/pkm/' + quote(fname)
+        return sprite_url_of(name)
 
     def icon_url(self, name):
-        """Where the small icon of ``name`` is served from (``/assets/icon/<key>.png``), or
-        None when the assets have none that is a picture (``icon.zip`` holds a few files that
-        are not PNGs: the desktop dialog shows no icon for those either).  As in
-        ``team_art.mini_icon``: a form with no icon of its own gets that of its species, and a
-        form whose entry is there but is not a picture gets nothing."""
-        key = pkm_to_key(name)
-        if self._icon(key + '.png') is None and '-' in str(name):   # a form: its species' icon
-            key = pkm_to_key(str(name).rsplit('-', 1)[0])
-        if not self._is_icon(key):
-            return None
-        return 'assets/icon/' + key + '.png'
+        return icon_url_of(name)
 
     def _is_icon(self, key):
-        data = self._icon(key + '.png')
-        return data is not None and data.startswith(b'\x89PNG\r\n\x1a\n')
+        return _icon_entry(key + '.png') is not None and _icon_entry(key + '.png').startswith(b'\x89PNG\r\n\x1a\n')
 
     def _icon(self, name):
-        """A switch icon out of ``icon.zip``, read into memory once.  The desktop client
-        unpacks the same zip into ``resource/icon/`` on its first start."""
-        with self._lock:
-            if self._icons is None:
-                icons = {}
-                try:
-                    with zipfile.ZipFile(self._asset_root('icon.zip')) as archive:
-                        for entry in archive.namelist():
-                            if entry.startswith('icon/') and _ICON_NAME.match(entry[5:]):
-                                icons[entry[5:]] = archive.read(entry)
-                except (OSError, zipfile.BadZipFile):
-                    pass
-                self._icons = icons
-            return self._icons.get(name)
+        return _icon_entry(name)
 
     def _send_file(self, handler, path, content_type, cache, headers, head, revalidate=False):
         try:

@@ -9,7 +9,7 @@ from datetime import datetime
 from PyQt5 import QtWidgets
 from PyQt5.QtNetwork import QTcpSocket
 
-from ui.dialogs import setup_theme
+from ui.dialogs import setup_theme, team_art
 from ui.dialogs.login_diag import LoginDialog
 from ui.dialogs.team_selection import TeamSelectionDialog
 from session import replay
@@ -84,6 +84,16 @@ icon_path = path + 'icon/'
 # The battle backdrops of a new window come out of resource/assets/bg/ at random;
 # secrets keeps the pick off the engine's random sequence.
 _BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
+
+
+def _mini_sprite(name, picture):
+    """The sprite file a thumbnail row shows: the form's own, else its species'
+    (pending issue 142).  The foe's entries carry no name (the view model has none):
+    their picture already is the file's name, and it round-trips the same rule."""
+    base = (name if name is not None else picture[:-4]).replace(' ', '-').lower()
+    if '-' in base and not os.path.isfile(pkm_path + base + '.gif'):
+        base = base.rsplit('-', 1)[0]
+    return pkm_path + base + '.gif'
 
 
 def random_backdrop():
@@ -773,14 +783,20 @@ class Client_UI(QWidget):
         self._set_power(self.z_move, False, False)
         self._set_power(self.mega, False, False)
 
-    def change_movie(self, back, name):
+    def _sprite_file(self, name, back):
+        """The sprite file of ``name`` under ``pkm_path``: a form without a sprite of its own
+        (Gastrodon-East) gets that of its species (pending issue 142), as the setup dialog's
+        preview resolves it (``team_art.sprite_path``)."""
         mv_name = name.replace(' ', '-').lower() + '.gif'
-        if back:
-            movie = self.myPivot.movie()
-            file_name = pkm_path + 'back/' + mv_name
-        else:
-            movie = self.foePivot.movie()
-            file_name = pkm_path + mv_name
+        file_name = pkm_path + ('back/' if back else '') + mv_name
+        if not os.path.isfile(file_name) and '-' in name:
+            mv_name = name.rsplit('-', 1)[0].replace(' ', '-').lower() + '.gif'
+            file_name = pkm_path + ('back/' if back else '') + mv_name
+        return mv_name, file_name
+
+    def change_movie(self, back, name):
+        mv_name, file_name = self._sprite_file(name, back)
+        movie = self.myPivot.movie() if back else self.foePivot.movie()
         if self.fx is not None:                # the stage shows it too (ui/fx_player.py)
             self.fx.sprite('my' if back else 'foe', '' if name == 'none' else mv_name)
 
@@ -1689,7 +1705,8 @@ class Client_UI(QWidget):
             pkm_switch.setToolTip(slot['tip'])
             pkm_switch.set_card(slot['hp'], slot['colour'], slot['faint'], my['alive'] and slot['on_field'],
                                 slot['status'], slot['lock'])
-            pkm_switch.setIcon(QIcon(icon_path + slot['picture']))
+            icon = team_art.mini_icon(slot['name'])
+            pkm_switch.setIcon(QIcon(icon) if icon is not None else QIcon())
 
         if my_pivot_alive and not ended:
             self.pkm_switch[my_field_key[0]].setEnabled(False)
@@ -1712,7 +1729,7 @@ class Client_UI(QWidget):
         for i, one in enumerate(view['team']):
             self.setBold(self.pkm_switch[i], False)
             _set_switch_slot_text(self.pkm_switch[i], one['name'], one['hp_line'])
-            pixmap = QPixmap(pkm_path + one['picture'])
+            pixmap = QPixmap(_mini_sprite(one['name'], one['picture']))
             if one['faint']:
                 pixmap = self.get_faint_pkm_mini(pixmap)
             self.mypkm_mini[i].setPixmap(pixmap)
@@ -1721,7 +1738,7 @@ class Client_UI(QWidget):
 
         # show foe mini team
         for i, one in enumerate(view['foe_team']):
-            pixmap = QPixmap(pkm_path + one['picture'])
+            pixmap = QPixmap(_mini_sprite(None, one['picture']))
             if one['faint']:
                 pixmap = self.get_faint_pkm_mini(pixmap)
             self.foepkm_mini[i].setPixmap(pixmap)

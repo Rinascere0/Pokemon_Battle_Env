@@ -35,8 +35,6 @@
 | 96 | 联机服务器有过一次两分钟不接受连接（只见到一次，没有复现） | 工程 | —（联机） |
 | 97 | 高不过 560 的窗口里，网页对战设置悬停出来的配置浮层盖住旁边的卡片 | 工程 | —（网页客户端） |
 | 98 | `icon.zip` 里 47 个条目不是图片：这些宝可梦在对战窗口的换人位上没有小头像 | 资源 | 无 |
-| 99 | 九个名字的点、撇号、冒号和 é 留在键里，找不到自己的小头像 | 资源 | 无 |
-| 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`data/teams.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
@@ -60,7 +58,6 @@
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
 | 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
-| 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
 | 143 | 战报里的英文措辞：四处 `it's`（应为 its），其中一处还把 poison 拼成 posion；宝可梦主人的 `'s` 前多一个空格；解冻写成 "is out of frozen!" | 界面 | — |
 | 144 | Burn Up 用掉火属性以后战报里没有这一句：引擎报的 `remove_type` 事件在日志里没有对应的措辞，写好了的那一支因为重复的 `add_type` 永远走不到 | 界面 | 无（502 个队伍文件里没有带 Burn Up 的） |
 | 145 | `ui/battle_window.py` 里 ruff 的 44 条旧发现（没用到的 import 和局部变量、没有占位符的 f-string、多余的分号、`sys.path` 之后的 import 和星号导入） | 工程 | — |
@@ -425,31 +422,12 @@
 ### 98. `icon.zip` 里 47 个条目不是图片：这些宝可梦在对战窗口的换人位上没有小头像
 
 - 症状：`resource/assets/icon.zip` 的 1239 个条目里有 47 个不是 PNG，是 162 字节的 "404 Not Found" 网页。带这些名字的宝可梦没有小头像：Farfetch'd（两个形态）、Sirfetch'd、Mr. Mime（两个形态）、Mr. Rime、Mime Jr.、Flabébé、Genesect-Chill、Xerneas-Neutral、Type: Null、Zygarde-10%、Oricorio-Pa'u、Pichu-Spiky-eared、Togedemaru-Totem、Toxtricity-Low-Key-Gmax、Sinistea-Antique、Polteageist-Antique、Eternatus-Eternamax、Pikachu 的七个形态、Pokéstar 的十七个，以及 MissingNo.、Miasmite、Chromera、Dorsoil。
-- 位置：`resource/assets/icon.zip`（素材）。对战窗口的换人位按 `pkm_to_key` 取 `icon/<键>.png`，不做检查：`ui/battle_window.py`、`web/battle.js`（`assets/icon/…`）。对战设置走 `team_art.mini_icon` 和 `WebServer.icon_url`，加载不出来就当没有，那里本来就是空着的。
+- 位置：`resource/assets/icon.zip`（素材）。2027-01-01（原第 99、100 条）起取小头像走的是核对过的键和回退：对战窗口的换人位用 `team_art.mini_icon`（桌面）和 `icon_url` 改写过的视图模型（网页），占位的条目当作没有——所以这一条剩下的只有素材本身：这 47 个条目还是 162 字节的 404 网页，要补真的图片。
 - 规则：素材要全。
 - 影响：用到这些宝可梦的对局。现在的 500 套预置队伍里一只也没有。
-- 连带：第 99 条（其中九个名字另有键不对的问题）、第 100 条。第 18 条是精灵图那一半。
+- 连带：第 18 条是精灵图那一半。
 - 建议：补上真的图片。
 - 验证：2026-12-02 读 `icon.zip`，逐个条目看文件头和大小。对战窗口里换人位的样子没有逐个看过，这一句是读代码。
-
-### 99. 九个名字的点、撇号、冒号和 é 留在键里，取不到自己的小头像
-
-- 症状：`engine/queries.py` 的 `pkm_to_key` 只去掉空格、连字符和弯引号（’）再转小写。小头像的文件名还去掉了 `.`、`'`、`:`、`%`，é 也写成了 e（`mrmime.png`、`mimejr.png`、`typenull.png`、`flabebe.png`、`zygarde10.png`、`oricoriopau.png`）。所以 Mr. Mime、Mr. Mime-Galar、Mr. Rime、Mime Jr.、MissingNo.、Type: Null、Zygarde-10%、Oricorio-Pa'u、Flabébé 这九个名字用这个键永远取不到自己的文件。图鉴 1240 个名字里 48 个没有自己的图片：这九个是键不对，38 个是第 98 条的占位文件，还有一个（Pokestar UFO-ex）素材包里没有这个条目。
-- 位置：`engine/queries.py` 的 `pkm_to_key`。拿它取小头像的是 `ui/battle_window.py`（换人位）、`ui/dialogs/team_art.py` 的 `mini_icon`、`app/web_server.py` 的 `icon_url`。它也是 `ai/legacy/tool.py`、`ai/legacy/tool2.py` 查图鉴用的键，不能随手改。
-- 规则：—（素材的命名）。
-- 影响：现在和第 98 条分不开：这九个的文件本身也是占位的，改对了键也还没有图片。其中 Oricorio-Pa'u、Zygarde-10% 带连字符，对战设置里退回了物种的小头像；其余七个是空的。补图片之前要先定下键怎么写。
-- 建议：小头像单独用一个键（去掉标点，重音字母还原成 ASCII），三处取小头像的都用它；或者把文件名改成和 `pkm_to_key` 一致。
-- 验证：2026-12-02 拿 `icon.zip` 的文件名对照 `pkm_to_key` 对图鉴全部名字算出来的键。
-
-### 100. Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像
-
-- 症状：形态没有自己的小头像时，对战设置里退回物种的那一张（`team_art.mini_icon`、`WebServer.icon_url`）；对战窗口的换人位不退：`icon/gastrodoneast.png` 不在 `icon.zip` 里，换人位就是空的。桌面和网页一样。
-- 位置：`ui/battle_window.py`（换人位，`pkm_to_key(pkm['name']) + '.png'`）；`web/battle.js`（`assets/icon/` 加 `F.pkmKey(pkm.name)`）。
-- 规则：同一个对战里，选队时看得到的小头像，换人位上也看得到。
-- 影响：带这类形态的队伍。预置队伍里是 Gastrodon-East（2 套）。图鉴里没有自己的图片、靠退回才有的三个名字是 Gastrodon-East、Oricorio-Pa'u、Zygarde-10%。
-- 连带：第 98、99 条。
-- 建议：换人位也走 `mini_icon` 的规则。
-- 验证：2026-12-02 读 `icon.zip`：`icon/gastrodon.png` 在，`icon/gastrodoneast.png` 不在；500 套预置队伍解析出来，没有自己图片的只有 Gastrodon-East。对战窗口里换人位的样子没有看过，这一句是读代码。
 
 ### 102. 引擎和旧 AI 的文件在 Python 3.8 以上编译时有警告
 
@@ -748,18 +726,6 @@
   打印 `'' #efefef False`：没有样式表，调色板的按钮色是浅灰，不可点。
 - 级别：P3。
 - 来源：历史遗留（回放窗口一直这样；#50 起它开在大厅的页上，2026-12-03）。做对战标签那一轮（PR #71）截图时看到，没有修。2026-12-07 做对战窗口重排（PR #72）时回放改成先问文件，原先记的那一幕跟着不见了，条目改成还见得到的情形，仍没有修。
-
-### 142. Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的
-
-- 症状：带 Gastrodon-East 的队伍打一局，它上场时场地上那一格是空的，正反面都一样；场地左右两列缩略图里它的位置也是空的。开着动画同样空着（画布读不到这个文件，退回 `<img>`，`<img>` 也读不到）。对战设置里同一只宝可梦的预览有图：那里没有形态自己的文件时退回物种的那一份，对战窗口不退。
-- 位置：对战窗口按显示的名字拼文件名（空格换成连字符、转小写），取不到就是取不到。桌面的 `ui/battle_window.py`：`Client_UI.change_movie`，刷新里给两列缩略图的两处 `QPixmap`；网页的 `web/battle.js`：`change_movie`、`_set_movie` 和缩略图的地址，`web/fx.js` 的 `Store.sprite`。退回的规则已经有了，只差对战窗口用上：`ui/dialogs/team_art.py` 的 `sprite_path`、`app/web_server.py` 的 `sprite_url`。素材：`resource/assets/pkm/gastrodon.gif` 和 `back/gastrodon.gif` 在，`gastrodon-east.gif` 正反面都没有。
-- 规则：—（素材的命名）。
-- 影响：带 Gastrodon-East 的队伍，预置队伍里 2 套（041、093）。按同一条规则取不到自己正面图的图鉴名字共 79 个：极巨化形态 34 个，Pokéstar 的对手 17 个，Essentials 自带的 19 个物种，以及 Flabébé（文件名是不带重音的 `flabebe.gif`）、Type: Null、Xerneas-Neutral、Ribombee-Totem、MissingNo.，和第 18 条的三个。预置队伍里出场的只有 Gastrodon-East。
-- 连带：第 100 条（同一只宝可梦在换人位上没有小头像）、第 99 条（Flabébé、Type: Null 的小头像）、第 18 条。
-- 建议：对战窗口的两边（桌面、网页，连同动画的画布）都按 `sprite_path` 的规则取：形态没有自己的文件就退回物种的那一份。
-- 验证：2026-12-06 做对战窗口布局那一轮，网页的探针里出现 404，查到这里。用 093 号预置队伍在网页上复现了：选队时取的是 `gastrodon.gif`（对战设置的预览退回了），开打以后对战窗口取的是 `gastrodon-east.gif`，场地缩略图列里它的位置是空的；把它放上场地（`change_movie`），两面都空着，控制台里各两条 404。另外按同一条规则把图鉴的 1240 个名字和 `resource/assets/pkm` 的文件对了一遍，再把 500 套预置队伍里出场的名字对了一遍。桌面的样子是读代码，没有跑。
-- 级别：P3。
-- 来源：历史遗留。2026-12-06 做对战窗口布局那一轮时见到并定位（对战标签那一轮在探针里见到过一次，当时没有查到地址），没有修。
 
 ### 143. 战报里的英文措辞：四处 `it's`（应为 its），宝可梦主人的 `'s` 前多一个空格，解冻写成 "is out of frozen!"
 

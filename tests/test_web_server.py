@@ -668,6 +668,13 @@ class PageTests(unittest.TestCase):
             self.assertTrue(headers['content-type'].startswith('image/'), path)
         with open(os.path.join(ROOT, 'resource', 'assets', 'pkm', 'zygarde-10%.gif'), 'rb') as f:
             self.assertEqual(_http(self.port, '/assets/pkm/zygarde-10%25.gif')[2], f.read())
+        # a form without a sprite of its own is served its species', front and back alike
+        # (pending issue 142); a name the assets have nothing of, not even a species, is a 404
+        for path, on_disk in (('/assets/pkm/gastrodon-east.gif', 'pkm/gastrodon.gif'),
+                              ('/assets/pkm/back/gastrodon-east.gif', 'pkm/back/gastrodon.gif')):
+            with open(os.path.join(ROOT, 'resource', 'assets', on_disk), 'rb') as f:
+                self.assertEqual(_http(self.port, path)[2], f.read(), path)
+        self.assertEqual(_http(self.port, '/assets/pkm/missingno.gif')[0], 404)
         # the battle backdrop: a random file of resource/assets/bg/ per request, so the
         # browser keeps none of it (the older single bg.png when the folder has none)
         bg_dir = os.path.join(ROOT, 'resource', 'assets', 'bg')
@@ -1001,7 +1008,9 @@ class PageViewTests(unittest.TestCase):
         self.assertIs(message['state'], state)                     # the page keeps it as the snapshot of its replay
         # what the window is set to is the presenter's, asked for a move, under the seat's own name; and what the
         # prompt says once the page answered, while the round is played, and while a replay of it is shown
-        self.assertEqual(message['view'], Presenter().feed(state, Signal.Move, me='BJK'))
+        shown = Presenter().feed(state, Signal.Move, me='BJK')
+        web_server._asset_urls(shown)      # the page's pictures are the URLs the assets have
+        self.assertEqual(message['view'], shown)
         self.assertEqual((message['view']['prompt'], message['prompts']), (
             {'kind': 'action', 'text': 'Choose a move or switch'},
             {'sent': {'kind': 'waiting', 'text': 'Resolving turn…'},
@@ -1336,6 +1345,11 @@ class ArtAddressTests(unittest.TestCase):
         self.assertIsNone(self.web.icon_url('Farfetch’d'))
         self.assertEqual(self.web.icon_url("Oricorio-Pa'u"), 'assets/icon/oricorio.png')
         self.assertEqual(self.web.icon_url('Zygarde-10%'), 'assets/icon/zygarde.png')
+        # a form without an icon of its own gets its species' (pending issue 100); an entry that
+        # is not a picture counts as missing, for the form and for the species (pending issue 98)
+        self.assertEqual(self.web.icon_url('Gastrodon-East'), 'assets/icon/gastrodon.png')
+        self.assertIsNone(self.web.icon_url('Mr. Mime'))       # mrmime.png is a 404 page in the zip
+        self.assertIsNone(self.web.icon_url('Mime Jr.'))
 
     def test_it_is_what_the_desktop_dialog_shows(self):
         try:

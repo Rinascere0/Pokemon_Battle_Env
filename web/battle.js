@@ -1457,8 +1457,12 @@
       U.setTip(slot_button, slot.tip);
       this._style_slot(slot_button, slot.colour);
       this._slot_card(i, slot);
-      var icon = 'assets/icon/' + slot.picture;
-      if (this.slot_icon[i].getAttribute('src') !== icon) this.slot_icon[i].setAttribute('src', icon);
+      // the server leaves the picture empty when the assets have no icon for the name (a form
+      // gets its species' icon there, an entry that is not a picture none: pending issue 100)
+      var icon = slot.picture ? 'assets/icon/' + slot.picture : '';
+      if (icon) {
+        if (this.slot_icon[i].getAttribute('src') !== icon) this.slot_icon[i].setAttribute('src', icon);
+      } else if (this.slot_icon[i].hasAttribute('src')) this.slot_icon[i].removeAttribute('src');
     }
 
     for (i = 0; i < this.pkm_switch.length; i++) this.pkm_switch[i].classList.remove('active');

@@ -43,7 +43,7 @@ from data.pokedex import pokedex                                       # noqa: E
 from engine import queries                                             # noqa: E402
 from engine import views# noqa: E402
 
-from data.keys import pkm_to_key
+from data.keys import icon_key, pkm_to_key
 from engine.queries import calc_stat_lv
 
 import tests.test_engine_queries as query_tests                        # noqa: E402
@@ -569,6 +569,23 @@ class AskingChangesNothing(unittest.TestCase):
         self.assertEqual(seen, observation)
         self.assertEqual(random.getstate(), state)
         self.assertEqual(flow.env.rng.getstate(), rng)
+
+
+class TheIconKeys(unittest.TestCase):
+    """The keys the small icons are filed under (``icon_key``, pending issue 99): the dots,
+    apostrophes, colons and percent signs of the display names gone and the accents ASCII-folded.
+    The dex key stays ``pkm_to_key``'s: the legacy AI reads the dex through it."""
+
+    def test_the_names_the_files_are_spelled_for(self):
+        for name, key in [('Mr. Mime', 'mrmime'), ('Mr. Mime-Galar', 'mrmimegalar'), ('Mime Jr.', 'mimejr'),
+                          ('MissingNo.', 'missingno'), ('Type: Null', 'typenull'), ('Zygarde-10%', 'zygarde10'),
+                          ("Oricorio-Pa'u", 'oricoriopau'), ('Flab\u00e9b\u00e9', 'flabebe'),
+                          ('Farfetch\u2019d', 'farfetchd'), ('Gastrodon-East', 'gastrodoneast')]:
+            self.assertEqual(icon_key(name), key, name)
+
+    def test_the_dex_key_is_untouched(self):
+        self.assertEqual(pkm_to_key('Mr. Mime'), 'mr.mime')
+        self.assertEqual(pkm_to_key('Gastrodon-East'), 'gastrodoneast')
 
 
 if __name__ == '__main__':

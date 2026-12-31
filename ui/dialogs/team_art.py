@@ -11,7 +11,7 @@ from PyQt5.QtCore import QRectF, QSize, Qt
 from PyQt5.QtGui import QColor, QPainter, QPen, QPixmap
 
 
-from data.keys import pkm_to_key
+from data.keys import icon_key
 
 
 
@@ -97,7 +97,7 @@ def placeholder(size):
 
 
 def _icon_bytes(key):
-    """The bytes of the icon ``key`` (``data.keys.pkm_to_key`` of a name) in ``icon.zip``,
+    """The bytes of the icon ``key`` (``data.keys.icon_key`` of a name) in ``icon.zip``,
     or ``None``."""
     global _icon_zip
     try:
@@ -113,15 +113,20 @@ def _icon_bytes(key):
 def mini_icon(name, mega=False):
     """The small icon of ``name`` as the assets have it (the mega icon with ``mega``), or
     ``None``.  Slightly larger than its own pixels it is not scaled smoothly: it is pixel art."""
-    key = pkm_to_key(name) + ('mega' if mega else '')
+    key = icon_key(name) + ('mega' if mega else '')
     pixmap = _cache.get(('icon', key))
     if pixmap is None:
-        data = _icon_bytes(key)
-        if data is None and '-' in str(name):            # a form: its species' icon
-            key = pkm_to_key(str(name).rsplit('-', 1)[0]) + ('mega' if mega else '')
-            data = _icon_bytes(key)
-        pixmap = QPixmap()
-        if data is None or not pixmap.loadFromData(data):
+        def _load(k):
+            data = _icon_bytes(k)
+            loaded = QPixmap()
+            return loaded if data is not None and loaded.loadFromData(data) else None
+        pixmap = _load(key)
+        if pixmap is None and '-' in str(name):
+            # a form: its species' icon; an entry that is not a picture (icon.zip holds a
+            # few 404 pages) counts as missing too (pending issues 98 and 100)
+            key = icon_key(str(name).rsplit('-', 1)[0]) + ('mega' if mega else '')
+            pixmap = _load(key)
+        if pixmap is None:
             pixmap = False                              # remembered as missing
         _cache[('icon', key)] = pixmap
     return pixmap or None
