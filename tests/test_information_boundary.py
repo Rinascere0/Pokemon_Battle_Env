@@ -1,5 +1,6 @@
-"""The strong test of stage 3 (the information contract, section 8.1): a hidden truth of the other side does not reach
-a seat.
+"""The strong test of stage 3 (the information contract, section 8.1): a hidden truth does not reach a seat -- of the
+other side by the contract's first batch, and of the seat's own side the drawn lengths since pending issue 136 was
+closed.
 
 Run from the repository root::
 
@@ -10,7 +11,9 @@ truth of the contract's list: a battle and two copies of it made at the stop (``
 one way in one copy and another way in the other, everything else equal.  Three things must then be the same for the
 seat, value for value: what it is told (``engine.project.project``), what the log was told so far, and what the
 simulation factory is given (``ai.smart_ai``: the side the engine copies for the seat, the field as the observation
-tells of it, and the world of a decision made of the two -- the foe's estimate included).
+tells of it, and the world of a decision made of the two -- the foe's estimate included).  For the truths written on
+the seat's own side the last of the three is skipped: the factory is given ``side_of``, the engine's copy of the
+seat's own side, and the contract sanctions it whole.
 
 Each truth is there to be changed (the observation of the truth, ``engine.observe.observe``, differs between the two
 copies: the test cannot pass for having nothing to hide), and what the seat is told is not what the truth says (it is
@@ -19,7 +22,8 @@ the projection that keeps it, not the truth being the same).
 The list: the rounds left of a sleep; the counts of confusion and of a trap; the blood of a substitute; the item, one
 that nothing announced and one announced otherwise than it is; an ability not announced, with Light Metal's weight; a
 flinch not yet happened; a weather, a terrain and a screen with and without what makes them last eight, on the round
-they were set and rounds later; the number a Wish will heal.
+they were set and rounds later; the number a Wish will heal.  The drawn ones (the sleep, a confusion, a trap, the
+blood of a substitute, a flinch not yet happened) run again written on the seat's own side.
 """
 import os
 import random
@@ -173,6 +177,14 @@ def _hidden_of(copy, viewer):
     return player.pkms[place], 1 - viewer
 
 
+def _own_of(copy, viewer):
+    """The seat's own Pokemon whose drawn truth is written, and the seat it sits in: the one on the field, or else
+    the first of the team that lives."""
+    player = copy.players[viewer]
+    place = player.pivot if player.pivot >= 0 and player.alive[player.pivot] else player.alive.index(1)
+    return player.pkms[place], viewer
+
+
 def _tell(copy, pkm, truth):
     """What the log was told of the truth, then the rounds that passed since."""
     for who, event, val in truth.told:
@@ -227,19 +239,19 @@ def _world(flow, pid):
 class AHiddenTruthDoesNotReachASeat(unittest.TestCase):
     """The contract's 8.1, truth by truth, at every stop it can be at, for both seats."""
 
-    def _apart(self, truth):
+    def _apart(self, truth, own=False):
         checked = 0
         for stop, flow in _stops():
             for viewer in (0, 1):
                 if truth.on_field and stop == 'the leads':
                     continue
-                where = (truth.name, stop, viewer)
+                where = (truth.name, stop, viewer, 'own' if own else 'foe')
                 a, b = flow.clone(), flow.clone()
                 for copy, value in ((a, truth.one), (b, truth.other)):
-                    pkm, seat = _hidden_of(copy, viewer)
+                    pkm, seat = _own_of(copy, viewer) if own else _hidden_of(copy, viewer)
                     _tell(copy, pkm, truth)
                     truth.write(pkm, copy.env, seat, value)
-                hidden = [_hidden_of(copy, viewer) for copy in (a, b)]
+                hidden = [_own_of(copy, viewer) if own else _hidden_of(copy, viewer) for copy in (a, b)]
                 self.assertNotEqual(truth.read(hidden[0][0], a.env, hidden[0][1]),
                                     truth.read(hidden[1][0], b.env, hidden[1][1]), where)   # the truth is there to be changed
                 truth_b = observe.observe(b.game, viewer)
@@ -248,7 +260,8 @@ class AHiddenTruthDoesNotReachASeat(unittest.TestCase):
                 if truth.hides:
                     self.assertNotEqual(told_b, truth_b, where)              # ... by the projection, not by luck
                 self.assertEqual(since(a.log, (0, 0))[0], since(b.log, (0, 0))[0], where)   # what the log was told
-                self.assertEqual(_world(a, viewer), _world(b, viewer), where)   # what the factory is given
+                if not own:     # the factory is given the engine's own side whole (side_of): the truth is sanctioned there
+                    self.assertEqual(_world(a, viewer), _world(b, viewer), where)   # what the factory is given
                 checked += 1
         return checked
 
@@ -283,6 +296,27 @@ class AHiddenTruthDoesNotReachASeat(unittest.TestCase):
     @quiet
     def test_a_flinch_that_has_not_happened(self):
         self.assertEqual(self._apart(BY_NAME['a flinch that has not happened']), 6)
+
+    # the same drawn truths, written on the seat's own side (pending issue 136): the projection hides them there too
+    @quiet
+    def test_the_rounds_left_of_my_own_sleep(self):
+        self.assertEqual(self._apart(BY_NAME['the rounds left of a sleep'], own=True), 6)
+
+    @quiet
+    def test_the_count_of_my_own_confusion(self):
+        self.assertEqual(self._apart(BY_NAME['the count of a confusion'], own=True), 6)
+
+    @quiet
+    def test_the_count_of_my_own_trap(self):
+        self.assertEqual(self._apart(BY_NAME['the count of a trap'], own=True), 6)
+
+    @quiet
+    def test_the_blood_of_my_own_substitute(self):
+        self.assertEqual(self._apart(BY_NAME['the blood of a substitute'], own=True), 6)
+
+    @quiet
+    def test_a_flinch_that_has_not_happened_to_me(self):
+        self.assertEqual(self._apart(BY_NAME['a flinch that has not happened'], own=True), 6)
 
     @quiet
     def test_what_makes_a_weather_last_eight(self):

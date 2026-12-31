@@ -8,6 +8,15 @@
 
 ## 2027-01-01
 
+### #196 — The seat's own drawn lengths are hidden too (pending issue 136)
+
+- **是什么：** 修复前，`Game.get_state(pid)` 里我方的睡眠还剩几回合（入睡时随机定的 1–3）、混乱和缠住的计数、替身的血量、还没公告的畏缩都是真值——真实对局里自己也不知道这些。对方的那些按信息契约不给了，我方的照旧（原 `PENDING_ISSUES.md` 第 136 条；契约第 8 节第 4 点当时按建议取定"这一版不动"）。
+- **取定的规则：** 按条目建议的第二案"只藏随机定下的那几样"：我方睡着的 `status_turn` 给 0；`vstatus` 里随机/引擎自算的计数（混乱、缠住、替身血量，以及 bide、Smack Down 的内部标记这些不在 `LEFT` 表里的）给 1/0 的标志；畏缩公告了才给。定长的状态（taunt、encore、disable、healblock、embargo、magnetrise、telekinesis、yawn——自己数得出来的）和我方其余的一切（道具、能力值、PP、体重、形态）照真值。与对方那几样的给法逐条对称。
+- **修法：** `engine/project.py` 新增 `_tell_mine`，`project` 对我方六只也改写（原来只改对方和场地）。策略 AI 和 Genius 的模拟世界不受影响：它的己方是 `side_of`（引擎替它复制的整份己方，契约 §6.3 照旧）；旧 AI、界面、神经网络的编码器喂的是投影，跟着变。
+- **声明的差异：** 我方带着睡眠/混乱/缠住/替身/畏缩的对局，观察、旧 AI 的决策、归档模型的决策、此后整局都可能不同（编码器的均值表不重算，与映射 1 收口同一口径）。全文见 [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) 第 5 节末、6.5 节。
+- **验收：** 强测试为我方那五样各添一节（真值写两份对照，投影必须相同且不同于真值；模拟工厂一项对我方不查——`side_of` 本就是契约许给它的整份己方）：22 条全绿。钉着"我方整份给"的用例改为新行为（`tests/test_engine_project.py` 两处、`tests/test_rl_encode.py` 的我方 told-vs-truth 改为"只在随机的特征上不同"且逐个特征点名）。规则语料：master 干净导出录基线、今天的树 verify——**607 局 463 同 144 异，144 局的第一处差异全部归因（134 处 `obs`、10 处 `other`——后者的 `other.my_team` 是对方视角下的它自己那一队——全部是 `my_team` 的 `status_turn`/`vstatus` 改写），0 未解释**；新预期换入仓库，`tests.test_rules_corpus` 10 条全绿。`tests.test_session`、`tests.test_equivalence`、`tests.test_information_boundary`、`tests.test_engine_project`、`tests.test_rl_encode`、`tests.test_smart_ai_told`、`tests.test_ui_status` 定向全绿；门禁八组全绿（数字见 PR 描述）；`check_docs` 0 断链。
+- **文档：** [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md)（第 2 节表格、第 5 节末、6.1、6.4、6.5、8.4、第 10 节）、[`CLAUDE.md`](../CLAUDE.md)（观测一条、坑一条）、[`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 136 条。
+
 ### #195 — Frisk and Incinerate say what they saw and burned; both enter the observation (pending issue 139)
 
 - **是什么：** 修复前，带 Frisk 的宝可梦上场，战报只有一行"[X's Frisk]"，看不出它看出了对方带着什么；Incinerate 烧掉对方的树果或宝石，战报没有一行说烧掉了什么。两件事的观察也不说：信息契约按公告走，`identify`、`burn_item` 这两个事件不出字、账本不理，策略 AI 和旧 AI 把这些当"未知"（原 `PENDING_ISSUES.md` 第 139 条）。第 (3) 条（被 Magician、Pickpocket 拿走道具的一方观察里仍是 `'unrevealed'`）在现在的树上已经不成立——两个特性都公告 `steal`（战报"stole …!"），`Told.note` 按它把被拿一方的道具记成"没有了，名字是……"（写这条时用真实的 `apply_contact` 结算探针核实过），不在这次的改动里。
