@@ -1010,17 +1010,6 @@
 - 级别：P3。
 - 来源：大厅的测试写的时候起就有。2026-12-08 做阶段 4 的第三批 4c、核全套测试的个数为什么是 1,452 时见到，没有修。
 
-### 161. `ui/battle_window.py` 导入时在标准输出打一行 `path <资源目录>`
-
-- 症状：桌面客户端每回启动（`python run.py`、`python run.py --menu`）都在标准输出多打一行 `path <仓库>/main/../resource/`。重构阶段 4c 起 `Game.run()`（冒烟 3 的命令）走菜单的 0 的入口 `run_client_test`，这一行跟着出现在它的输出开头。
-- 位置：`ui/battle_window.py` 模块一级的 `print('path',path)`（`run.py` 一开始就 `from app.desktop import …`，`app.desktop` 导入它）。
-- 规则：—（客户端的启动）。
-- 影响：只多一行输出，没有别的。从终端启动时看得见；冒烟 3 的输出和改动前比多出这一行（[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 4c 一节第五条声明的差异里写明了）。
-- 建议：删掉这一句；要看资源目录的话，写进日志或者调试的时候打印。
-- 验证：2026-12-08 读代码；对着两份冒烟 3 的输出数过，改动前（4c 之前的树上）那一局里这一行出现 0 次，改动后 1 次。
-- 级别：P3。
-- 来源：历史遗留（客户端一直这样）。2026-12-08 做阶段 4 的第三批 4c、交文档时对着改动前的冒烟 3 核第五条声明的差异时见到，没有修。
-
 ### 165. `app/web_server.py` 说它只用标准库，导入它却要有 PyQt5
 
 - 症状：没装 PyQt5 的机器上 `python serve.py` 起不来（`ModuleNotFoundError: No module named 'PyQt5'`），而这个模块的说明和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节都写"服务器那一侧只用标准库"。
