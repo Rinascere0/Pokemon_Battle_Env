@@ -6,6 +6,14 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #192 — A rematch asked before the battle is named is handed in then (pending issue 170)
+
+页面刷新着回到一局已经结束的对局时，网关先把服务器留给这一座位的帧补给它，最后一帧 `resume` 才说出这是哪一局。两者之间页面发来的重赛，网关不出声地丢掉——认输照着 #89 的做法留下、等对局号知道了再转，重赛没有跟着做（待修清单第 170 条）：那一下重赛没有反应，`tests/test_web_server.py` 有一条用例因此在很忙的机器上等满 15 秒失败。
+
+修复照认输的做法（`app/web_server.py` 的 `OnlineLink._rematch`）：对局还没被说出名字时，重赛的队伍先记下（`_rematch_kept`），`_deal` 处理完一批帧、对局号知道之后再发（`_seated`，和留下来的认输同一处交接）。刚登录、还没入座的页面发来的重赛也照这个留法——服务器对没结束的对局本来就忽略重赛，入座之后到了服务器那里由它定。`tests/test_web_server.py` 配了一条用例（先给一帧 `end`，页面发重赛，再给 `resume`，替身的游戏服务器收到那一帧），`test_what_the_page_sends_on` 里"还没入座时发的重赛到不了服务器"的那一段跟着定成留着等入座，那条在忙机器上不稳定的用例随这一处不再等满。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)
