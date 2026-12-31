@@ -6,6 +6,16 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #191 — A battle's result is recorded even after its game is off the books (pending issues 154, 167)
+
+会话在对局结束的几毫秒后记战绩（`Server.game_end`）；这中间对局可能已经从服务器的账上拿掉——对局刚结束就有客户端断开（拿座位的线程走 `remove_game`），或者服务器恰好在这时停下（`flush_server` 先结束对局、清空 `games`，不等会话收尾）。`game_end` 按对局号取不到，抛 `KeyError`：战报写了，两个座位的胜负一个记了一个没记，会话的线程带着回溯结束（第 167 条，P2；第 154 条是同一先后在停服务器时的样子）。
+
+修复照条目里的建议：对局从账上拿掉之前，把两个座位的名字留下来给 `game_end` 用（`net/server.py` 的 `remove_game` 和 `flush_server` 把名字记进 `ended_names`）；`game_end` 账上找不到时就用留下的名字，两个座位的胜负都记进 Redis，记完把留下的副本清掉——会话的线程不再带异常结束。等第二个客户端的对局（只有一个座位）不进这份名单。
+
+回归测试（`tests/test_server_session.py`，经真服务器和替身的 Redis）：认输的瞬间让 `remove_game` 抢在记录前拿掉对局——两个座位的胜负、场次和战报都在，会话的线程活着；`flush_server` 之后的记录同样找到座位、记下两行。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)
