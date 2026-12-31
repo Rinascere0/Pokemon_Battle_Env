@@ -6,6 +6,23 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #186 — Docs accuracy sweep (pending issues 77, 78, 119, 131, 135, 147, 156, 193)
+
+一轮 L0 纯文档清理，把八条"文档"类待修条目一次修掉，没有代码改动；`tools/check_docs.py` 全绿（34 个 Markdown 文件、869 条相对链接）。
+
+- **77**：`docs/ai/SMART_AI.md` 不再把已撤销的第 12 条当成引擎偏差的例子，改为指向 `PENDING_ISSUES.md` 的"规则错误"一节（它引用的另一处 `ARCHITECTURE_PROPOSAL.md` 已不存在，无从修起）。
+- **78**：`docs/plans/PROJECT_ANALYSIS.md` 标题下加"历史状态"横幅：写明它按重构前的代码写成，数值不再反映现状。
+- **119**：`docs/agent_docs/ACCEPTANCE.md` 冒烟 1b 的预期改成基线真正报出的口径——"AI 内部错误为 0、打满上限的对局数与基线相同"，不再要求基线里不存在的 `undecided: none`。
+- **131**：`docs/plans/BATTLE_ANIMATION.md` 与 `docs/README.md` 把阶段 B、C 记成已合并（PR #53/#59），勾掉对应的复选框并注上合并号。
+- **135**：根 README 的对战窗口截图（`docs/assets/images/gui_cur.jpg`）按该条自己建议的办法用 `tools/ui_dump.py qt` 离屏重录：现在的大厅对战页（带精灵、动画三按钮、队伍卡），1130×744。
+- **147**：`docs/plans/AI_EXPERIMENT_AUDIT_20261130.md` 五个指向仓库之外的相对链接改成反引号里的 `~/workspace/pokemon_experiments/...` 路径并加注（`check_docs` 不检查这类路径，已手工核对）。
+- **156**：`docs/plans/STAGE4_SESSION.md` 3.4 节改准：线上走的是 JSON 一行一帧，元组到客户端那一头变成列表。
+- **193**：`docs/agent_docs/ACCEPTANCE.md` 两处过时：已知崩溃列表里不再列已修的第 2 条（加注第 17 条仍开着），"四个对局驱动"改为两个。
+
+`docs/PENDING_ISSUES.md` 删去这八条。
+
 ## 2026-12-31
 
 ### #180 — The battle log speaks English（原待修清单第 143 条）：所有格、its、解冻、开局一行
