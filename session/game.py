@@ -63,45 +63,49 @@ AI_LEVELS = ('genius', 'smart', 'alpha', 'random') + \
 BETA = False
 
 
-def genius_style(level):
+def genius_style(level, rng=None):
     """The character of the reading AI that ``level`` asks for, None if it asks for none.
 
     ``'genius'`` is a character drawn at random from the league, ``'genius-gambler'``
-    (or just ``'gambler'``) that one.  Case and blanks do not matter.
+    (or just ``'gambler'``) that one.  Case and blanks do not matter.  The draw comes
+    from ``rng``, a private generator by default: drawing from the module's random
+    moved the whole seeded stream by building a player (pending issue 75).
     """
     level = str(level).strip().lower()
     if level.startswith('genius'):
         level = level[len('genius'):].lstrip('-:@_ ')
         if not level:
-            return random.choice(LEAGUE)
+            return (rng or random.Random()).choice(LEAGUE)
     return level if level in STYLES else None
 
 
-def net_model(level):
+def net_model(level, rng=None):
     """The name of the archived network that ``level`` asks for, None if it asks for none.
 
     ``'net'`` is one drawn at random from the default series, ``'net-newx16_s3'``
-    that one.  Case and blanks do not matter.
+    that one.  Case and blanks do not matter.  The draw comes from ``rng``, a
+    private generator by default (pending issue 75).
     """
     level = str(level).strip().lower()
     if level == 'net':
-        return random.choice(gallery.default())
+        return (rng or random.Random()).choice(gallery.default())
     return level[len('net-'):].strip() if level.startswith('net-') else None
 
 
-def search_player(level):
+def search_player(level, rng=None):
     """A search player of ``level`` over the archive's b2 policy and value nets (``session.game.AI_LEVELS``).
 
     ``'search'`` is the deployment default ``k4s2_b2`` the line confirmed (the policy's best 4 candidates, 2
     simulated turns a candidate, the value net at the leaf, ``docs/ai/DNN_AI.md`` 25), ``'qsearch'`` the
     high-strength selective 2-ply ``q2ply`` on top of it (``docs/ai/DNN_AI.md`` 28).  The policy and the value
-    net are one pair of the same seed, drawn at random when the player is built, as ``net`` draws its model.
+    net are one pair of the same seed, drawn at random when the player is built, as ``net`` draws its model --
+    from ``rng``, a private generator by default (pending issue 75).
     """
     seeds = sorted(set(gallery.seeds('b2')) & set(gallery.seeds('value')))
     if not seeds:
         raise ValueError('the archive holds no b2 policy with a matching value net: bring it to the commit the '
                          'repository names (git submodule update --init ai/models)')
-    seed = random.choice(seeds)
+    seed = (rng or random.Random()).choice(seeds)
     policy, value = 'b2_s%d' % seed, 'value_s%d' % seed
     if level == 'search':
         from ai.neural.search import SearchPlayer
@@ -110,8 +114,13 @@ def search_player(level):
     return TwoPlySearchPlayer(policy, value, candidates=4, samples=2, top2=2, k2=2, s2=1)   # q2ply: the preset
 
 
-def build_ai(level=None):
-    """A new computer player of ``level``, the level set by ``AI_LEVEL`` when none is given."""
+def build_ai(level=None, rng=None):
+    """A new computer player of ``level``, the level set by ``AI_LEVEL`` when none is given.
+
+    The draws of the build (a genius's character, a net or a search pair of seeds) come from
+    ``rng``, a private generator by default: building a player used to draw them from the
+    module's random, so how many players had been built moved the whole seeded stream
+    (pending issue 75).  Give the same ``rng`` to build seats that are to agree."""
     if level is None:
         level = 'beta' if BETA else str(AI_LEVEL).lower()
     else:
@@ -120,13 +129,13 @@ def build_ai(level=None):
         return {'smart': SmartPlayer, 'alpha': AlphaPlayer, 'beta': BetaPlayer, 'random': RandomPlayer}[level]()
     except KeyError:
         pass
-    model = net_model(level)
+    model = net_model(level, rng)
     if model:                              # 'net-' with no name is no level, as below
         from ai.neural.player import NetPlayer
         return NetPlayer.load(model)
     if level.strip() in ('search', 'qsearch'):
-        return search_player(level.strip())
-    style = genius_style(level)
+        return search_player(level.strip(), rng)
+    style = genius_style(level, rng)
     if style is None:
         raise ValueError('unknown AI level: %r (genius, genius-<character>, smart, alpha, beta, random, net, '
                          'net-<model>, search, qsearch)' % (level,))

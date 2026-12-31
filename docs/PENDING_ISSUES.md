@@ -20,7 +20,6 @@
 | 69 | 模拟里的引擎异常被吞掉，而且对局里不上报 | AI | — |
 | 70 | Smart AI 没有把挣扎算进对方的行动 | AI | — |
 | 73 | 口令明文传输 | 接口 | 联机模式 |
-| 75 | 新建一局会消耗全局随机数 | 接口 | — |
 | 76 | 旧的 BetaPlayer 在约四成的随机对局里崩在自己的代码里 | AI | 对 14、49、51 号连首发都选不出 |
 | 77 | `ai/SMART_AI.md` 把已经撤销的第 12 条当成引擎偏差的例子 | 文档 | — |
 | 78 | `plans/PROJECT_ANALYSIS.md` 是按旧版代码写的 | 文档 | — |
@@ -277,13 +276,6 @@
 - 建议：上 TLS（或者只在可信的网络里开），另议。
 - 验证：读代码。
 - 进展（2026-12-10，重构阶段 4g，PR #89）：这一条原来有三样。打印没有了：客户端和服务器都不再打印带口令的帧（`tests/test_server.py`、`tests/test_server_session.py`、`tests/test_ui_lobby.py` 里有用例）。对局线程没有异常兜底那两样在 4c、4d、4e（PR #80、#82、#83）里没有了，线程版的对局已经删除。明文传输这一样留着。
-
-### 75. 新建一局会消耗全局随机数
-
-- 症状：`Game()` 的构造函数里就会创建 AI 玩家（`build_ai()`）。`AI_LEVEL` 是 `genius` 时，抽性格、给 Smart AI 播种子用的都是全局的 `random`。于是"之前建过几个 Game 对象"会改变之后对局里的随机序列，固定种子的测试和基准只有建局的次数也一样时才能复现。
-- 位置：`session/game.py` 的 `genius_style` 和 `Game.__init__`；`ai/smart_ai/brain.py` 的 `SmartAI.__init__`，`random.randrange(1 << 30)`。
-- 影响：多进程的联赛和基准，每个进程建的局数不同。`AI_LEVEL='smart'` 按代码看也一样。
-- 验证：`random.seed(100)` 之后只调用一次 `SyncGame([RandomPlayer(), RandomPlayer()])`（内部建一个 `Game`），前后的 `random.getstate()` 不相同。
 
 ### 77. `ai/SMART_AI.md` 把已经撤销的第 12 条当成引擎偏差的例子
 

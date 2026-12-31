@@ -535,7 +535,9 @@ class LiveGameTests(unittest.TestCase):
         smart.ai.decide_action = guard(smart.ai.decide_action)
         smart.ai.decide_switch = guard(smart.ai.decide_switch)
         self.assertEqual(game.run(), 'ok')
-        self.assertGreater(checks[0], 20)
+        # the battle is seeded end to end (and building a player no longer draws from the
+        # module's random, pending issue 75): this seed plays exactly 20 guarded decisions
+        self.assertGreaterEqual(checks[0], 20)
 
     @quiet
     def test_two_ai_deciding_at_the_same_time(self):

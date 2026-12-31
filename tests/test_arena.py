@@ -219,6 +219,24 @@ class WhatTheArenaKeeps(unittest.TestCase):
         self.assertIn(first['winner'], (0, 1))
 
 
+class BuildingALeavesTheGlobalStreamAlone(unittest.TestCase):
+    """Constructing a game and its players used to draw from the module's random (the smart AI's
+    seed, a genius's character): how many had been built moved the whole seeded stream, so a
+    seeded run only reproduced when it built the same number first (pending issue 75)."""
+
+    def test_a_game_of_two_given_players_draws_nothing(self):
+        random.seed(100)
+        state = random.getstate()
+        arena.SyncGame([RandomPlayer(), RandomPlayer()])
+        self.assertEqual(random.getstate(), state)
+
+    def test_the_same_seed_builds_the_same_brain(self):
+        from ai.genius_ai.brain import GeniusAI
+        from ai.smart_ai.brain import SmartAI
+        self.assertEqual(SmartAI(seed=5).rng.random(), random.Random(5).random())
+        self.assertEqual(GeniusAI(seed=5).rng.random(), random.Random(5).random())
+
+
 class WhoStoppedIt(unittest.TestCase):
 
     @quiet
