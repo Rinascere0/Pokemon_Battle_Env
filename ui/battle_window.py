@@ -488,6 +488,8 @@ class Client_UI(QWidget):
         self._stop_hp_anim('foe')
         self._my_ko_cleared = True
         self._foe_ko_cleared = True
+        self._my_ko_pending = None
+        self._foe_ko_pending = None
         self._my_hp_display_perc = 1.0
         self._foe_hp_display_perc = 1.0
         self._presenter.reset_field()        # nothing was on the field at the last message
@@ -1167,6 +1169,8 @@ class Client_UI(QWidget):
         self._hp_anim_foe = None
         self._my_ko_cleared = True
         self._foe_ko_cleared = True
+        self._my_ko_pending = None
+        self._foe_ko_pending = None
         self._my_hp_display_perc = 1.0
         self._foe_hp_display_perc = 1.0
 
@@ -1404,6 +1408,7 @@ class Client_UI(QWidget):
         disp_attr = '_my_hp_display_perc' if side == 'my' else '_foe_hp_display_perc'
         anim_attr = '_hp_anim_my' if side == 'my' else '_hp_anim_foe'
         anim = getattr(self, anim_attr)
+        ko = getattr(anim, '_ko_clear', None)
         if anim is not None:
             cv = anim.currentValue()
             if cv is not None:
@@ -1419,9 +1424,18 @@ class Client_UI(QWidget):
             p = max(0.0, min(1.0, float(getattr(self, disp_attr))))
             r, g, b = self._hp_zone_rgb(p)
             self._hp_apply_bar(side, max_hp_bar, hp_bar, p, r, g, b, update_pct_label=True)
+        if ko is not None:
+            # a faint tween cut short keeps the clear it owed (issue 153): at its end — the bar
+            # visually empty — the clear happens at once; midway it stays owed and the next
+            # look at a zero target pays it
+            if getattr(self, disp_attr) <= 1e-6:
+                ko()
+            else:
+                setattr(self, '_my_ko_pending' if side == 'my' else '_foe_ko_pending', ko)
 
     def _finish_my_ko_hp_anim(self):
         self._stop_hp_anim('my')
+        self._my_ko_pending = None
         self._my_hp_display_perc = 0.0
         self.chg_pivot_signal.emit(True, 'none')
         self.myPivotMaxHP.setText('')
@@ -1436,6 +1450,7 @@ class Client_UI(QWidget):
 
     def _finish_foe_ko_hp_anim(self):
         self._stop_hp_anim('foe')
+        self._foe_ko_pending = None
         self._foe_hp_display_perc = 0.0
         self.chg_pivot_signal.emit(False, 'none')
         self.foePivot.setToolTip('')
@@ -1451,10 +1466,12 @@ class Client_UI(QWidget):
     def _update_pivot_hp_bar(self, side, max_HP_bar, HP_bar, target_perc, identity_changed,
                               zero_finish_callback=None):
         disp_attr = '_my_hp_display_perc' if side == 'my' else '_foe_hp_display_perc'
+        pend_attr = '_my_ko_pending' if side == 'my' else '_foe_ko_pending'
         target_perc = max(0.0, min(1.0, float(target_perc)))
 
         if identity_changed:
             self._stop_hp_anim(side)
+            setattr(self, pend_attr, None)      # another Pokémon: the old clear is not owed any more
             setattr(self, disp_attr, target_perc)
             r, g, b = self._hp_zone_rgb(target_perc)
             self._hp_apply_bar(side, max_HP_bar, HP_bar, target_perc, r, g, b, update_pct_label=True)
@@ -1465,6 +1482,10 @@ class Client_UI(QWidget):
         if abs(start_perc - target_perc) < 1e-6:
             if zero_finish_callback is not None and target_perc <= 1e-9:
                 zero_finish_callback()
+            elif target_perc <= 1e-9 and getattr(self, pend_attr) is not None:
+                ko = getattr(self, pend_attr)   # an interrupted faint tween left it owed (issue 153)
+                setattr(self, pend_attr, None)
+                ko()
             return
 
         r0, g0, b0 = self._hp_zone_rgb(start_perc)
@@ -1496,6 +1517,7 @@ class Client_UI(QWidget):
 
         def on_finished():
             setattr(self, anim_attr, None)
+            setattr(self, pend_attr, None)
             setattr(self, disp_attr, target_perc)
             r, g, b = self._hp_zone_rgb(target_perc)
             self._hp_apply_bar(side, max_HP_bar, HP_bar, target_perc, r, g, b, update_pct_label=True)
@@ -1505,6 +1527,8 @@ class Client_UI(QWidget):
 
         anim.valueChanged.connect(on_value)
         anim.finished.connect(on_finished)
+        if zero_finish_callback is not None and target_perc <= 1e-9:
+            anim._ko_clear = zero_finish_callback   # the tween carries its clear (issue 153)
         anim.start()
         setattr(self, anim_attr, anim)
 
@@ -1590,6 +1614,7 @@ class Client_UI(QWidget):
                     )
         else:
             self._stop_hp_anim('my')
+            self._my_ko_pending = None          # the side is gone: nothing is owed any more
             self.z_mask = [False for _ in range(4)]
             self.chg_pivot_signal.emit(True, 'none')
             self.myPivotMaxHP.setText('')
@@ -1636,6 +1661,7 @@ class Client_UI(QWidget):
                     )
         else:
             self._stop_hp_anim('foe')
+            self._foe_ko_pending = None         # the side is gone: nothing is owed any more
             self.chg_pivot_signal.emit(False, 'none')
             self.foePivot.setToolTip('')
             self.foePivotMaxHP.setText('')

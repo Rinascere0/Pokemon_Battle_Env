@@ -310,6 +310,66 @@ class ClientUIStateTests(unittest.TestCase):
                     self.assertEqual(client_ui.ask_replay_file(None), (name, snapshots))
 
 
+class KoBarOwedClearTests(unittest.TestCase):
+    """A faint HP tween cut short by the next cue keeps the clear it owed (pending issue 153):
+    cut at its end -- the bar visually empty -- the clear happens at once, so the flushed
+    "0.0%" is cleared again; cut midway the clear stays owed and the next look at a zero
+    target, or the tween the next cue drives running to its end, pays it; another Pokémon on
+    the field drops it.  The page's copy of the same logic has its own test
+    (tests/test_web_client_js.py, ``test_a_faint_bar_cut_short_keeps_the_clear_it_owed``)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_a_faint_tween_cut_at_its_end_clears_the_side_at_once(self):
+        ui = _make_ui()
+        self.addCleanup(ui.close)
+        ui._my_ko_cleared = False
+        ui.myPivotPct.setText('72.0%')
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 0.0, False,
+                                zero_finish_callback=ui._finish_my_ko_hp_anim)
+        anim = ui._hp_anim_my
+        anim.setCurrentTime(anim.duration() - 1)     # OutCubic: the bar visually empty, not finished
+        self.assertLessEqual(float(anim.currentValue()), 1e-6)
+        ui._stop_hp_anim('my', (ui.myPivotMaxHP, ui.myPivotHP, 'my'))   # the flush of the next cue
+        self.assertIsNone(ui._hp_anim_my)
+        self.assertTrue(ui._my_ko_cleared)           # the clear it owed still happened
+        self.assertEqual(ui.myPivotPct.text(), '')
+
+    def test_a_faint_tween_cut_midway_stays_owed_and_is_paid_when_the_re_driven_tween_ends(self):
+        ui = _make_ui()
+        self.addCleanup(ui.close)
+        ui._my_ko_cleared = False
+        ui._my_hp_display_perc = 1.0
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 0.0, False,
+                                zero_finish_callback=ui._finish_my_ko_hp_anim)
+        ui._hp_anim_my.setCurrentTime(1)             # barely begun: the bar visibly up
+        ui._stop_hp_anim('my')
+        self.assertIsNotNone(ui._my_ko_pending)      # the clear is still owed
+        self.assertFalse(ui._my_ko_cleared)
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 0.0, False,
+                                zero_finish_callback=ui._finish_my_ko_hp_anim)
+        anim = ui._hp_anim_my
+        self.assertIsNotNone(anim)
+        anim.setCurrentTime(anim.duration())
+        self.assertTrue(ui._my_ko_cleared)           # paid as the re-driven tween ran to its end
+        self.assertIsNone(ui._my_ko_pending)
+        self.assertIsNone(ui._hp_anim_my)
+
+    def test_another_pokemon_on_the_field_drops_the_owed_clear(self):
+        ui = _make_ui()
+        self.addCleanup(ui.close)
+        ui._my_hp_display_perc = 1.0
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 0.0, False,
+                                zero_finish_callback=ui._finish_my_ko_hp_anim)
+        ui._hp_anim_my.setCurrentTime(1)
+        ui._stop_hp_anim('my')
+        self.assertIsNotNone(ui._my_ko_pending)
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 1.0, True)
+        self.assertIsNone(ui._my_ko_pending)
+
+
 class BattleSetupFlowTests(unittest.TestCase):
     """The window asks for the setup before a local battle and starts the battle from
     it: the team, and how strong the opponent is (UI_UX_REVIEW.md, items 11 and 12)."""

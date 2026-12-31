@@ -67,8 +67,6 @@
 | 146 | 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉 | 界面 | — |
 | 147 | `plans/AI_EXPERIMENT_AUDIT_20261130.md` 里五个链接指向仓库之外：只有仓库恰好放在那个实验目录旁边时才通 | 文档 | — |
 | 148 | 对局、服务器、客户端和窗口里五处写了定义、赋了值而没有人用的成员（`Client.key_id` 等；原有九处，4e 随线程版对局删了四处） | 工程 | — |
-| 152 | 开着动画时桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新 | 界面 | — |
-| 153 | 倒下那一下的 HP 条被同一节拍里后面的提示点冲掉，场上留着 `0.0%`（两头都有，Speed 4× 下偶发） | 界面 | — |
 | 154 | 联机服务器停在一场刚认输的对局上时，对局的线程（4e 起是会话的线程）在 `game_end` 里 `KeyError` | 工程 | — |
 | 155 | 桌面的联机窗口在第一条消息到来以前不显示 Waiting for a match…（页面显示） | 界面 | — |
 | 156 | `plans/STAGE4_SESSION.md` 3.4 节说"联机线上走了 JSON，元组到了客户端是列表"，说得不准 | 文档 | — |
@@ -849,43 +847,6 @@
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 为阶段 4 的方案读代码（对照 `0bae97b`）时见到的；不属于那一轮的范围（只写方案），记在这里等答复。
 - 进展（2026-12-09，重构阶段 4e，PR #83）：`Game.set_ui`、`Game.get_ui_player`、`Game.force_wait` 和 `UI_Player.last_status`（等价工具里照着写的那个一起）随线程版对局删除，`tests/test_game_shutdown.py` 的 `NoThreadOfTheGame` 守着 `Game`、`Player` 和窗口的玩家里没有它们。另有一处同类的、这一批没有动：`net/server.py` 的 `start_session` 给 `game.thread` 赋的值，`shutdown_and_join` 不再等它之后只有 `tests/test_server_session.py` 读。其余五处在 4e 的树上数过，照旧只有定义或赋值（`Server.users`、`Client.inited`、`Client.key_id`、`Client._offline_team_choice`、`_BATTLE_LOG_HR_HTML`），没有动。
-
-### 152. 开着动画时，桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新
-
-- 症状：动画开着的时候，一个节拍末尾那几行战报带着的变化（回合末的扣血、中毒这些 HP 和异常的变化）在桌面的对战窗口里不马上显示：回合数、状态徽标、血条和百分比、换人位上的 HP 都还是上一个状态的，直到下一条消息才换过来。页面的窗口在同一个节拍里就更新了。例：`hazard_faint` 的 1 号座位，第 2 回合末的节拍（Toxic、badly poisoned、回合末扣血）之后的"Round 3"那一行，桌面窗口还写着 Round 2、100.0%，页面已经是 Round 3、93.81%；问出招的那条消息一到，两头一样。
-- 位置：`ui/fx_player.py` 的 `Player._cue`（第 385–407 行）：只有"计划里推迟的项"（`item in unapplied`）才让窗口 `ui.update`，节拍末尾 `lines` 段里的项不在其中；`web/fx.js` 的 `Player.prototype._cue`（第 1591–1613 行）对不是战报的项一律更新。
-- 规则：—（观感）。
-- 影响：桌面客户端，动画开着的时候，每一回合末到下一次被问之间；联机不播动画，不受影响。
-- 连带：因为这一条，两个窗口开着动画时对账要把带节拍的行留下不比（`tools/ui_dump.py compare --no-beats`，[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 第 5.1 节）。
-- 建议：桌面的 `_cue` 照页面的做法，`lines` 段里的项也让窗口更新；改完这一条，对账可以去掉 `--no-beats`。
-- 验证：2026-12-07 在 `158a40f` 上用 `tools/ui_dump.py` 对两头（不开速度，Speed 的 1×），证据在阶段 4 的基线目录 `~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/` 的 `log/compare-final/`。在仓库根目录复现（要素材里有动画；页面那一半要浏览器工具的环境，先 `source ~/workspace/poke_envs/web_env.sh`，并照 `tools/ui_dump.py` 的 `run` 起一台本树的网页服务器、把 `POKE_WEB` 指过去）：
-
-      python tools/equivalence.py ui --animate --out /tmp/ui-a/ui.jsonl.gz --corpus /tmp/ui-a/corpus
-      python tools/ui_dump.py qt  /tmp/ui-a/corpus/hazard_faint.seat1.offline.jsonl.gz /tmp/ui-a/qt.jsonl  --mode offline --name BJK
-      python tools/ui_dump.py web /tmp/ui-a/corpus/hazard_faint.seat1.offline.jsonl.gz /tmp/ui-a/web.jsonl --mode offline --name BJK
-      python tools/ui_dump.py compare /tmp/ui-a/qt.jsonl /tmp/ui-a/web.jsonl --skip /icons/sound/1,/foe/badges/3,/foe/badges/4,/my/badges/4,/my/hp_w,/foe/hp_w,initial:/prompt --examples 1
-
-  第 16、17、21、22、39、40、44、45 个事件之后的行（`phase` 是 `beat`）的 `/round/0`、`/my/pct`、`/my/badges/*`、`/my/hp_w`、`/switch/2/text` 两头不同，桌面是上一个状态的值；加上 `--no-beats` 就是 0 行不同。读代码也对得上（位置里说的两处）。
-- 级别：P3。
-- 来源：历史遗留（对战动画进桌面窗口时就这样，PR #53、#59）。2026-12-07 做阶段 4 的第一批 4a（两个界面的对账）时见到，不属于那一批的范围（只动 `tools/` 和 `tests/`），记在这里等答复。
-
-### 153. 倒下那一下的 HP 条被同一节拍里后面的提示点冲掉，场上留着 `0.0%`
-
-- 症状：动画开着、Speed 调到 4× 的时候，一只宝可梦被打倒的那一个节拍里，倒下的 HP 条（走到 0 再清掉）还没走完，下一个提示点就来了：HP 条的动画被冲掉，冲掉的时候写下当时的百分数（`0.0%`），之后目标值和它相差不到 `1e-6` 就直接返回、不清场地，于是那一侧的血条旁边一直留着 `0.0%`，到下一次 HP 变化才走。例：`both_replacement` 的 1 号座位，第 4 回合 Lucario-Mega 被打倒的那一个事件之后：一遍的 dump 里是 `0.0%`，另一遍里是空的。偶发：同一个流录两遍，碰上一遍。
-- 位置：`ui/battle_window.py` 的 `Client_UI._update_pivot_hp_bar`（第 1887 行起）和 `_stop_hp_anim`（第 1836 行起）；`web/battle.js` 的 `ClientUI.prototype._update_pivot_hp_bar`（第 814 行起）和 `_stop_hp_anim`（第 766 行起）。两份是同一段逻辑；4× 下只碰到过页面这一份。
-- 规则：—（观感）。
-- 影响：两个客户端，动画开着、速度调到 4×（或者机器慢）的时候。Speed 的 1× 下没有碰到：两个提示点隔得远。
-- 连带：`tools/ui_dump.py run` 的 `--speed` 是给开着动画的语料省时间用的；基线按 1× 录就是为了避开这一条。
-- 建议：冲掉动画的时候把目标值和"要清掉"一起记下，或者倒下的那一步直接清。
-- 验证：2026-12-07 在 4× 下录过两遍页面的 dump，之间有 1 行不同（`both_replacement.seat1.offline`，第 32 个事件之后的行，`/my/pct`：`0.0%` 对空），证据在阶段 4 的基线目录的 `log/compare-speed4/` 和 `dumps-animate-speed4/`。复现（偶发，多录几遍；页面那一半的环境同第 152 条）：
-
-      python tools/equivalence.py ui --animate --out /tmp/ui-a/ui.jsonl.gz --corpus /tmp/ui-a/corpus
-      python tools/ui_dump.py web /tmp/ui-a/corpus/both_replacement.seat1.offline.jsonl.gz /tmp/ui-a/web1.jsonl --mode offline --name BJK --speed 4
-      python tools/ui_dump.py web /tmp/ui-a/corpus/both_replacement.seat1.offline.jsonl.gz /tmp/ui-a/web2.jsonl --mode offline --name BJK --speed 4
-      python tools/ui_dump.py compare /tmp/ui-a/web1.jsonl /tmp/ui-a/web2.jsonl
-
-- 级别：P3。
-- 来源：历史遗留（对战动画进桌面窗口时就这样，PR #59）。2026-12-07 做阶段 4 的第一批 4a 时见到，没有修。
 
 ### 154. 联机服务器停在一场刚认输的对局上时，对局的线程报 `KeyError`
 

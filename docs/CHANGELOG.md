@@ -6,6 +6,18 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #187 — A faint HP bar cut short still clears its side (pending issue 153)
+
+动画开着、速度 4×（或机器慢）时，一只宝可梦被打倒的那一个节拍里，倒下的 HP 条（走到 0 再清掉）还没走完，同一节拍里的下一个提示点就把它冲掉：`_stop_hp_anim` 写下当时的百分数（`0.0%`），本该在条走完时跑的清场地回调随动画一起没了，那一侧的血条旁边一直留着 `0.0%`，到下一次 HP 变化才走（待修清单第 153 条，4× 下录两遍就见得到的那一行）。
+
+修复照条目里"把目标值和'要清掉'一起记下"的办法，两端（`ui/battle_window.py`、`web/battle.js`）同一套：倒下的补间在出发时带上它欠的清场地（`_ko_clear`）；它被冲掉时，冲在尽头（条已经空了）就当场把清场地补上——先写下的 `0.0%` 随即被清掉；冲在中途就把回调记在该侧的 `_my_ko_pending` 上，下一次看到 0 的目标（或重驱的补间走完）时补上；另一只宝可梦上场或一侧整个消失时把它丢掉。回归测试两端各一份：桌面 `tests/test_ui_client.py` 的 `KoBarOwedClearTests`（冲在尽头当场清、冲在中途记下等重驱的补间走完时补、换人丢掉），网页 `tests/test_web_client_js.py` 的 `test_a_faint_bar_cut_short_keeps_the_clear_it_owed`。
+
+### #187 — Closed as already fixed: beat rows now update both windows alike (pending issue 152)
+
+待修清单第 152 条（开着动画时节拍末尾的变化在桌面窗口要等下一条消息才显示）在 `master` 上已经不在：2026-12-13 起节拍在每一个提示点都说出对局当时是什么（`ui/fx_plan.py` 的 `cue_states`、`beat['cues']`），桌面播放器在每个提示点照它设窗口，和页面同一份状态。2027-01-01 在 `9350d0e` 上重录开动画的语料（1×）并桌面对网页逐行比：带节拍的行里回合、HP、百分比、换人位、提示语 0 行不同，剩下的 28 行全是已登记的两客户端字宽/横坐标差别（徽标行、说明行），它们在 `msg`、`sent` 行里同样在。`tools/ui_dump.py` 的 `--no-beats` 不再是两头对账需要的开关（`docs/plans/EQUIVALENCE_TOOL.md` 5.1 节改写并补了当天的测量），条目删去。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)

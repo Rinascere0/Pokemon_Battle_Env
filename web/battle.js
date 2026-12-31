@@ -278,6 +278,8 @@
     this._prev_foe_field_alive = false;
     this._my_ko_cleared = true;
     this._foe_ko_cleared = true;
+    this._my_ko_pending = null;
+    this._foe_ko_pending = null;
     this._last_my_hp_field_key = null;
     this._last_foe_hp_field_key = null;
     this._my_hp_display_perc = 1.0;
@@ -758,6 +760,8 @@
     this._prev_foe_field_alive = false;
     this._my_ko_cleared = true;
     this._foe_ko_cleared = true;
+    this._my_ko_pending = null;
+    this._foe_ko_pending = null;
     this._last_my_hp_field_key = null;
     this._last_foe_hp_field_key = null;
     this._my_hp_display_perc = 1.0;
@@ -1207,11 +1211,16 @@
 
   // Stops a running HP animation.  With flush=true the display percentage is synced from
   // the animation's current frame and the % label updated, so each interrupted tween still
-  // gets a label "finish" before the next one.
+  // gets a label "finish" before the next one.  A faint tween cut short keeps the clear it
+  // owed (pending issue 153): cut at its end -- the bar visually empty -- the clear happens
+  // at once; cut midway it stays owed (_my_ko_pending) and the next look at a zero target
+  // pays it.
   ClientUI.prototype._stop_hp_anim = function (side, flush) {
     var disp_attr = side === 'my' ? '_my_hp_display_perc' : '_foe_hp_display_perc';
     var anim_attr = side === 'my' ? '_hp_anim_my' : '_hp_anim_foe';
+    var pend_attr = side === 'my' ? '_my_ko_pending' : '_foe_ko_pending';
     var anim = this[anim_attr];
+    var ko = anim !== null ? anim._ko_clear : null;
     if (anim !== null) {
       if (!anim.stopped) this[disp_attr] = clamp01(anim.value);
       anim.stop();
@@ -1222,10 +1231,15 @@
       var parts = this._hp_side(side);
       this._hp_apply_bar(side, parts.track, parts.bar, p, this._hp_zone_rgb(p), true);
     }
+    if (ko) {
+      if (this[disp_attr] <= 1e-6) ko();
+      else this[pend_attr] = ko;
+    }
   };
 
   ClientUI.prototype._finish_my_ko_hp_anim = function () {
     this._stop_hp_anim('my');
+    this._my_ko_pending = null;
     this._my_hp_display_perc = 0.0;
     this.change_movie(true, 'none');
     this._clear_side('my');
@@ -1234,6 +1248,7 @@
 
   ClientUI.prototype._finish_foe_ko_hp_anim = function () {
     this._stop_hp_anim('foe');
+    this._foe_ko_pending = null;
     this._foe_hp_display_perc = 0.0;
     this.change_movie(false, 'none');
     this._clear_side('foe');
@@ -1261,11 +1276,13 @@
     var self = this;
     var disp_attr = side === 'my' ? '_my_hp_display_perc' : '_foe_hp_display_perc';
     var anim_attr = side === 'my' ? '_hp_anim_my' : '_hp_anim_foe';
+    var pend_attr = side === 'my' ? '_my_ko_pending' : '_foe_ko_pending';
     var parts = this._hp_side(side);
     target_perc = clamp01(target_perc);
 
     if (identity_changed) {
       this._stop_hp_anim(side);
+      this[pend_attr] = null;          // another Pokémon: the old clear is not owed any more
       this[disp_attr] = target_perc;
       this._hp_apply_bar(side, parts.track, parts.bar, target_perc, this._hp_zone_rgb(target_perc), true);
       return;
@@ -1275,6 +1292,11 @@
     var start_perc = this[disp_attr];
     if (Math.abs(start_perc - target_perc) < 1e-6) {
       if (zero_finish_callback && target_perc <= 1e-9) zero_finish_callback();
+      else if (target_perc <= 1e-9 && this[pend_attr]) {   // an interrupted faint tween left it owed
+        var owed = this[pend_attr];
+        this[pend_attr] = null;
+        owed();
+      }
       return;
     }
 
@@ -1296,10 +1318,14 @@
       self[disp_attr] = v;
     }, function () {
       self[anim_attr] = null;
+      self[pend_attr] = null;
       self[disp_attr] = target_perc;
       self._hp_apply_bar(side, parts.track, parts.bar, target_perc, self._hp_zone_rgb(target_perc), true);
       if (zero_finish_callback && target_perc <= 1e-9) zero_finish_callback();
     });
+    if (zero_finish_callback && target_perc <= 1e-9) {
+      anim._ko_clear = zero_finish_callback;   // the tween carries its clear (issue 153)
+    }
     this[anim_attr] = anim;
   };
 
@@ -1373,6 +1399,7 @@
       }
     } else {
       this._stop_hp_anim('my');
+      this._my_ko_pending = null;        // the side is gone: nothing is owed any more
       this.z_mask = [false, false, false, false];
       this.change_movie(true, 'none');
       this._clear_side('my');
@@ -1410,6 +1437,7 @@
       }
     } else {
       this._stop_hp_anim('foe');
+      this._foe_ko_pending = null;       // the side is gone: nothing is owed any more
       this.change_movie(false, 'none');
       this._clear_side('foe');
     }
