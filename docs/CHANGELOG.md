@@ -6,6 +6,15 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #182 — The battle window shows the art the assets have（原待修清单第 99、100、142 条）：键与回退统一
+
+- **是什么：** 对战设置的预览早就会在形态没有自己的图时退回物种的那一份、对不是图片的条目显示空，但对战窗口各处自己拼文件名、拿到什么算什么：Gastrodon-East 的换人位小头像、场地上的那格、场地两列缩略图全是空的（142），九个名字（Mr. Mime、Flabébé、Type: Null 等）的小头像键里有标点和重音、永远取不到自己的文件（99）。
+- **修复：** `data.keys.icon_key` 是小头像归档所用的键（`pkm_to_key` 再去掉点、撇、冒号、百分号，重音还原 ASCII）；换人位桌面走 `team_art.mini_icon`、网页由 `PageView` 把视图模型里的 `picture` 改写成归档里真有的那个文件；场地的动图、两列缩略图（桌面）与网页送出去的 `/assets/pkm` 精灵（`<img>` 和动画画布都是）从形态的文件回退到物种的（142）。视图模型的形状不变：`picture` 仍是裸文件名、由页面拼目录——抽样队伍的 presenter 夹具一字未动；行为差异只有"一个名字解析到哪个文件"（即本条声明的差异）。
+- **验收：** `tests/test_web_server` 89 条（新增：图标规则各例、静态精灵回退正反两面、404 仍是 404）、`test_ui_setup_parts`（mini_icon 的回退与占位）、`test_views` 新增 `TheIconKeys`（九个名字 + dex 键不被动）；`test_ui_presenter` 夹具未变照旧全绿；desktop+web 两组 738 条全绿；lib+tools 360 条（3 条预期跳过）。无头 Chromium 的真实页面探针：六张换人位小头像全部解析、开局与选首发全程零 404。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删去第 99、100、142 条；第 98 条仍在（素材里那 47 个占位条目要真图才能修），其"位置"与"连带"两行按现状改写。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)
