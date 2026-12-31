@@ -6,6 +6,15 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #181 — The turn prompt fits the narrow phones（原待修清单第 146、204 条）：收缩循环量错了可用宽度
+
+- **是什么：** 320 CSS 像素宽的手机上，出招那句 "Choose a move or switch" 最后一个字母出窗（146），开局那句 "Choose a Pokémon to send out" 伸出右缘 14 像素、窗口横滚（204）。根因不在某一档字号：提示盒被基础规则里的 `max-width: 460px; margin: 0 auto` 收缩成"贴着文字"的盒子（2026-12-12 工具栏改版引入），而 `web/battle.js` `_refresh_prompt` 的收缩循环把可用宽度量成盒子自己的 `offsetWidth`——贴着文字的盒子量自己，第一步就"放得下"，字号从未真正往下走。此外 tall 工具栏网格的第二列（`auto`）有一份看不见的最小宽度贡献，且文字溢出时没有任何裁剪。
+- **修复（只动网页；桌面客户端没有这种布局）：** tall 工具栏的第二列改成可收缩（`auto` → `minmax(0, auto)`）；tall 的提示盒撑满它的网格轨道（`margin: 0`），收缩循环量到的是真实可用宽度，字号从 9pt 一步步走到 6pt（下限原是 7pt，320 上仍不够）；六点还放不下时，样式表用省略号收尾（`overflow: hidden; text-overflow: ellipsis`），不再出现硬裁的半个字母。
+- **验收：** 无头 Chromium 开真实页面、走真实人机对局，在两个提示状态（选首发、选出招）各量一次：320×568 / 320×640 页面不再横滚（`scrollWidth` 320=窗宽）、无一处出窗、6pt 落底时省略号接手（差 2px 放下整句）；360×640 / 390×844 整句完整放下；480×360 / 560×360 / 800×360 / 915×412 与桌面 1280×800 逐项不变、放得下。`tests.test_web_client_js` 110 条全绿。[`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删去第 146、204 条。
+- **文档：** 无（机制写在 `client.css` 与 `battle.js` 的原地注释里）。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)
