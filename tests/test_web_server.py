@@ -1113,7 +1113,7 @@ class ReplayEndpointTests(unittest.TestCase):
             beat = {'v': 1, 'kind': 'move', 'parts': [
                 {'kind': 'move', 'clip': 'move:earthquake', 'user': ['foe', 0], 'target': ['my', 2], 'move': 'earthquake',
                  'start': [['log', "Bob's Garchomp used Earthquake!"]],
-                 'hit': [['log', "(Alice's Talonflame lost 50.0% of it's health!)"], ['hp', 'my', 2, -50.0]], 'end': []},
+                 'hit': [['log', "(Alice's Talonflame lost 50.0% of its health!)"], ['hp', 'my', 2, -50.0]], 'end': []},
                 {'kind': 'other', 'clip': None, 'user': None, 'target': None, 'start': [], 'hit': [], 'end': []},
                 {'lines': [['log', 'Round 3']]}]}
             replay = self._snapshots(40, beat=beat)
@@ -3160,8 +3160,8 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
 
     SEED = 20261211        # the engine's generator seeded before the tier is dealt: the computer's team is always the same
     OPENED = [('game', 'The game between Satoshi and BJK s', None, None),
-              ('game', "Satoshi's pokemons: Groudon-Primal", None, None),
-              ('game', "BJK's pokemons: Magikarp/Magikarp/", None, None)]
+              ('game', "Satoshi's Pokémon: Groudon-Primal/", None, None),
+              ('game', "BJK's Pokémon: Magikarp/Magikarp/M", None, None)]
     LEAD_STEP = [('game', 'Satoshi sent out Necrozma-Dusk-Man', None, None), ('game', 'BJK sent out Magikarp!', None, None),
                  ('game', '\nRound 1', None, None)]
 

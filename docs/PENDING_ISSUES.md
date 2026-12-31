@@ -61,7 +61,6 @@
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
 | 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
 | 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
-| 143 | 战报里的英文措辞：四处 `it's`（应为 its），其中一处还把 poison 拼成 posion；宝可梦主人的 `'s` 前多一个空格；解冻写成 "is out of frozen!" | 界面 | — |
 | 144 | Burn Up 用掉火属性以后战报里没有这一句：引擎报的 `remove_type` 事件在日志里没有对应的措辞，写好了的那一支因为重复的 `add_type` 永远走不到 | 界面 | 无（502 个队伍文件里没有带 Burn Up 的） |
 | 145 | `ui/battle_window.py` 里 ruff 的 44 条旧发现（没用到的 import 和局部变量、没有占位符的 f-string、多余的分号、`sys.path` 之后的 import 和星号导入） | 工程 | — |
 | 146 | 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉 | 界面 | — |
@@ -760,30 +759,6 @@
 - 验证：2026-12-06 做对战窗口布局那一轮，网页的探针里出现 404，查到这里。用 093 号预置队伍在网页上复现了：选队时取的是 `gastrodon.gif`（对战设置的预览退回了），开打以后对战窗口取的是 `gastrodon-east.gif`，场地缩略图列里它的位置是空的；把它放上场地（`change_movie`），两面都空着，控制台里各两条 404。另外按同一条规则把图鉴的 1240 个名字和 `resource/assets/pkm` 的文件对了一遍，再把 500 套预置队伍里出场的名字对了一遍。桌面的样子是读代码，没有跑。
 - 级别：P3。
 - 来源：历史遗留。2026-12-06 做对战窗口布局那一轮时见到并定位（对战标签那一轮在探针里见到过一次，当时没有查到地址），没有修。
-
-### 143. 战报里的英文措辞：四处 `it's`（应为 its），宝可梦主人的 `'s` 前多一个空格，解冻写成 "is out of frozen!"
-
-- 症状：对战窗口的战报里有 "(BJK 's Alakazam-Mega lost 66.1% of it's health!)" 这样的句子：`it's` 应为 `its`（所有格，不是 it is），训练家的名字和 `'s` 之间多一个空格。同一个函数里还有：`was hurt by it's posion!`（poison 也拼错了）、`was hurt by it's burn!`、`was healed 50.0% of it's health!`、`is out of frozen!`（解冻），开局一行的 `X's pokemons:`，加属性时的 `X 's Entei 's type was added Fire!`。桌面和网页是同一份文字（都是 `BattleLog.translate` 拼的）。
-- 位置：`session/log.py` 的 `BattleLog.translate`：第 144、150 行给宝可梦的主人拼 `名字 + ' \'s '`（多出的空格在这里）；第 177、186 行（`lost`、`heal`）和第 296、299 行（`+psn`、`+brn`）的 `it\'s`；第 329 行（`-frz`）；第 102 行（`pokemons`）；第 211 行（`add_type`）。
-- 规则：—（措辞，不是对局的问题）。
-- 影响：每一局的战报都这样，桌面和网页一样。对局的过程和结果不受影响：动画和 HP 条按事件的名字走（`ui/beats.py`），不读这些文字。
-- 连带：第 144 条（同一个函数里 `remove_type` 没有措辞）。
-- 建议：改这几处的文字。去掉 `'s` 前的空格时，`ai/arena.py` 的 `_USE`（按 `"名字 's … used …!"` 认出手的那一行，统计浪费的回合）要跟着改。钉着这些文字的用例一起改：`tests/test_beats.py`（6 处）、`tests/test_smart_ai.py`（2 处）、`tests/test_web_server.py`（1 处）。
-- 验证：2026-12-07 在 `2fb11e3` 上直接问 `translate`（网页的探针打一局人机对战时，战报里也见到了同样的两行）。在仓库根目录：
-
-      python - <<'EOF'
-      from engine.events import EventMon, EventSeat
-      from engine.ids import logType
-      from session.log import BattleLog
-      mon = EventMon(EventSeat(0, 'Satoshi'), 0, 'Entei')
-      log = object.__new__(BattleLog)
-      for event, val in [('lost', 100.0), ('heal', 50.0), ('+psn', 0), ('+brn', 0), ('-frz', 0)]:
-          print(repr(log.translate({'actor': mon, 'event': event, 'target': None, 'val': val, 'logType': logType.common})))
-      EOF
-
-  打印 `"(Satoshi 's Entei lost 100.0% of it's health!)"`、`"(Satoshi 's Entei was healed 50.0% of it's health!)"`、`"Satoshi 's Entei was hurt by it's posion!"`、`"Satoshi 's Entei was hurt by it's burn!"`、`"Satoshi 's Entei is out of frozen!"`。
-- 级别：P3。
-- 来源：历史遗留。2026-12-07 做对战窗口布局那一轮时，用户在预览的战报里看到（"lost 100.0% of it's health!"），同意记进来；记的时候读同一个函数见到其余几处，没有修。
 
 ### 144. Burn Up 用掉火属性以后战报里没有这一句：`remove_type` 事件没有对应的措辞
 

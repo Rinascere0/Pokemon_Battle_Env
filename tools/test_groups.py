@@ -125,6 +125,7 @@ GROUPS = {
         'node': False,
         'submodules': (),
         'modules': (
+            'tests.test_log_wording',
             'tests.test_net_protocol',
             'tests.test_old_ai',
             'tests.test_play',

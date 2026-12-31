@@ -351,8 +351,8 @@ class WhatReadsEvents(unittest.TestCase):
         g = game.g
         lines = [line.strip() for line in g.log.log_text]
         satoshi = g.players[0].name
-        self.assertIn('[%s \'s Gyarados \'s intimidate]' % satoshi, lines)
-        self.assertIn('%s \'s Gyarados used Waterfall!' % satoshi, lines)
+        self.assertIn('[%s\'s Gyarados\'s intimidate]' % satoshi, lines)
+        self.assertIn('%s\'s Gyarados used Waterfall!' % satoshi, lines)
         self.assertIn('%s sent out Gyarados!' % satoshi, lines)
         for event in _events(g.log):                                # every event has its text (none is left as it is)
             text = g.log.translate(event)
@@ -366,10 +366,10 @@ class WhatReadsEvents(unittest.TestCase):
         satoshi = g.players[0].name
         self.assertEqual(g.players[0].get_pivot().name, 'Mimikyu-Busted')
         lines = [line.strip() for line in g.log.log_text]
-        self.assertIn('[%s \'s Mimikyu \'s Disguise]' % satoshi, lines)
-        self.assertIn('%s \'s Mimikyu used Play Rough!' % satoshi, lines)
+        self.assertIn('[%s\'s Mimikyu\'s Disguise]' % satoshi, lines)
+        self.assertIn('%s\'s Mimikyu used Play Rough!' % satoshi, lines)
         _one_turn(game, {0: 0, 1: 0})
-        self.assertIn('%s \'s Mimikyu-Busted used Play Rough!' % satoshi,
+        self.assertIn('%s\'s Mimikyu-Busted used Play Rough!' % satoshi,
                       [line.strip() for line in g.log.log_text])
 
     @quiet
@@ -400,7 +400,7 @@ class WhatReadsEvents(unittest.TestCase):
         told = [event for event in _events(g.log) if event['event'] == 'painsplit']
         self.assertEqual([(event['actor'], event['target']) for event in told], [
             (EventMon(EventSeat(0, satoshi), 0, 'Gyarados'), EventMon(EventSeat(1, bjk), 0, 'Magikarp'))])
-        self.assertIn("%s 's Gyarados split the pain with %s 's Magikarp!" % (satoshi, bjk),
+        self.assertIn("%s's Gyarados split the pain with %s's Magikarp!" % (satoshi, bjk),
                       [line.strip() for line in g.log.log_text])
 
     @quiet
@@ -411,19 +411,20 @@ class WhatReadsEvents(unittest.TestCase):
         g = _two_teams(door_tests.THE_LEADERS, door_tests.THE_FODDER).g
         gyarados, karp = g.players[0].pkms[0], g.players[1].pkms[0]
         satoshi, bjk = g.players[0].name, g.players[1].name
-        lines = (('+substitute_block', 'Atk', "'s substitute prevented %s 's Magikarp's Atk from being lowered!"),
-                 ('transform', None, "transformed into %s 's Magikarp!"),
-                 ('knockoff', 'Leftovers', "knocked off %s 's Magikarp's Leftovers!"),
-                 ('trick', None, "switched its item with %s 's Magikarp!"),
-                 ('heartswap', None, "swapped its stat changes with %s 's Magikarp!"),
-                 ('powerswap', None, "swapped its Atk. and Spa. stat changes with %s 's Magikarp!"),
-                 ('guardswap', None, "swapped its Def. and Spd. stat changes with %s 's Magikarp!"),
-                 ('speedswap', None, "swapped its Spd. stat with %s 's Magikarp!"),
-                 ('painsplit', None, "split the pain with %s 's Magikarp!"))
+        lines = (('+substitute_block', 'Atk', "'s substitute prevented %s's Magikarp's Atk from being lowered!"),
+                 ('transform', None, "transformed into %s's Magikarp!"),
+                 ('knockoff', 'Leftovers', "knocked off %s's Magikarp's Leftovers!"),
+                 ('trick', None, "switched its item with %s's Magikarp!"),
+                 ('heartswap', None, "swapped its stat changes with %s's Magikarp!"),
+                 ('powerswap', None, "swapped its Atk. and Spa. stat changes with %s's Magikarp!"),
+                 ('guardswap', None, "swapped its Def. and Spd. stat changes with %s's Magikarp!"),
+                 ('speedswap', None, "swapped its Spd. stat with %s's Magikarp!"),
+                 ('painsplit', None, "split the pain with %s's Magikarp!"))
         for event, val, text in lines:
             line = g.log.translate({'actor': spoken_of(gyarados, g.players), 'event': event, 'target': spoken_of(karp, g.players),
                                     'val': val or 0, 'logType': logType.common})
-            self.assertEqual(line.strip(), ("%s 's Gyarados " % satoshi + text % bjk).strip(), event)
+            # the log pulls the stray space before a possessive that follows the actor ("Gyarados 's" -> "Gyarados's")
+            self.assertEqual(line.strip(), ("%s's Gyarados " % satoshi + text % bjk).replace(" 's", "'s").strip(), event)
 
 
 class ACopySharesTheLog(unittest.TestCase):

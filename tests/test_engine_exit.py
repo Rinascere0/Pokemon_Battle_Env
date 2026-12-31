@@ -87,7 +87,7 @@ class WhenItGivesWay(unittest.TestCase):
     def test_every_hit_of_a_multihit_move_lands_on_it(self):
         lines, golisopod, came_in = self._hit(KICKER, 'Triple Kick')
         lost = [i for i, line in enumerate(lines) if 'Golisopod lost' in line]
-        gives_way = self._at(lines, "Golisopod 's Emergency Exit")
+        gives_way = self._at(lines, "Golisopod's Emergency Exit")
         self.assertEqual(len(lost), 3)                                  # three hits, all on it
         self.assertLess(max(lost), gives_way)
         self.assertLess(gives_way, self._at(lines, 'withdrew Golisopod'))
@@ -99,7 +99,7 @@ class WhenItGivesWay(unittest.TestCase):
     def test_what_follows_the_hit_lands_on_it_before_it_goes(self):
         lines, golisopod, came_in = self._hit(NUZZLER, 'Nuzzle')
         paralysed = self._at(lines, 'Golisopod was paralysed')
-        gives_way = self._at(lines, "Golisopod 's Emergency Exit")
+        gives_way = self._at(lines, "Golisopod's Emergency Exit")
         self.assertLess(paralysed, gives_way)                           # Nuzzle's paralysis, then the ability
         self.assertLess(gives_way, self._at(lines, 'withdrew Golisopod'))
         self.assertEqual(golisopod.status, 'par')

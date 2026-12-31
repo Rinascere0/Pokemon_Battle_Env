@@ -66,7 +66,7 @@ class TheResidualStream(unittest.TestCase):
         lines = _turn(g, 'Splash', 'Splash')
         sand = _first(lines, 'was buffeted by sandstorm')
         left = _first(lines, 'restored HP with Leftovers.')
-        psn = _first(lines, "hurt by it's posion")
+        psn = _first(lines, "hurt by its poison")
         self.assertGreater(sand, -1, lines)
         self.assertLess(sand, left, lines)                               # the weather before the heals
         self.assertLess(left, psn, lines)                                # the heals before the status
@@ -99,7 +99,7 @@ class TheResidualStream(unittest.TestCase):
             g.env.get_slotcond(me)['Wish'] = {'turn': 1, 'val': 999}     # the Wish comes due now (order 4)
         lines = _turn(g, 'Splash', 'Splash')
         wish = _first(lines, 'A wish came true')
-        psn = _first(lines, "hurt by it's posion")
+        psn = _first(lines, "hurt by its poison")
         self.assertGreater(wish, -1, lines)
         self.assertLess(wish, psn, lines)
         self.assertGreater(me.HP, 0)                                     # mended in time, alive
@@ -125,8 +125,8 @@ class MagicGuardStaysSilent(unittest.TestCase):
 
     def test_the_tolls_keep_off_and_say_nothing(self):
         cases = (
-            ('poison', lambda g, f, m: add_status(g.log, f, g.env, g.players, 'psn', m), "hurt by it's posion"),
-            ('burn', lambda g, f, m: add_status(g.log, f, g.env, g.players, 'brn', m), "hurt by it's burn"),
+            ('poison', lambda g, f, m: add_status(g.log, f, g.env, g.players, 'psn', m), "hurt by its poison"),
+            ('burn', lambda g, f, m: add_status(g.log, f, g.env, g.players, 'brn', m), "hurt by its burn"),
             ('nightmare', lambda g, f, m: (setattr(f, 'status', 'slp'), f.vstatus.__setitem__('nightmare', 1)),
              'tortured by nightmare'),
             ('curse', lambda g, f, m: f.vstatus.__setitem__('curse', 1), 'afflicted by the curse'),
@@ -223,7 +223,7 @@ class MagicGuardStaysSilent(unittest.TestCase):
         lines = _turn(g, 'Splash', 'Splash', pin=0.2)                    # 0.2 < 1/3: Shed Skin cures
         self.assertIsNone(me.status, lines)                              # cured, at the end
         self.assertGreaterEqual(me.maxHP - me.HP, me.maxHP // 8 - 1)     # the toll landed before the cure
-        self.assertTrue(_mentions(lines, "hurt by it's posion"))
+        self.assertTrue(_mentions(lines, "hurt by its poison"))
 
 
 class TheChoiceLockFollowsTheItemInForce(unittest.TestCase):

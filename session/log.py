@@ -106,7 +106,7 @@ class BattleLog:
             pkm_str = ""
             for pkm in player.pkms:
                 pkm_str += pkm.name + '/'
-            self.log_text.append(player.name + '\'s pokemons: ' + pkm_str[:-1])
+            self.log_text.append(player.name + '\'s Pokémon: ' + pkm_str[:-1])
 
         for log in self.log_text:
             self.game.send_log(log)
@@ -148,13 +148,13 @@ class BattleLog:
             log = None
             if actor:
                 if isinstance(actor, EventMon):                    # a Pokemon as an event tells of it
-                    actor = actor.player.name + ' \'s ' + actor.name + ' '
+                    actor = actor.player.name + "'s " + actor.name + ' '
                 else:
                     actor = actor.name + ' '
 
             if target:
                 if isinstance(target, EventMon):
-                    target = target.player.name + ' \'s ' + target.name
+                    target = target.player.name + "'s " + target.name
                 else:
                     target = target.name
 
@@ -181,7 +181,7 @@ class BattleLog:
                 log = 'used ' + val + '!'
 
             elif event == 'lost':
-                log = 'lost ' + str(val) + '% of it\'s health!'
+                log = 'lost ' + str(val) + '% of its health!'
 
             elif event == 'substitute':
                 log = 'made a substitute!'
@@ -190,7 +190,7 @@ class BattleLog:
                 log = '\'s substitute took damage instead!'
 
             elif event == 'heal':
-                log = 'was healed ' + str(val) + '% of it\'s health!'
+                log = 'was healed ' + str(val) + '% of its health!'
 
             elif event == '0heal':
                 log = '\'s HP is already full!'
@@ -300,10 +300,10 @@ class BattleLog:
 
             # status event
             elif event == '+psn':
-                log = 'was hurt by it\'s posion!'
+                log = 'was hurt by its poison!'
 
             elif event == '+brn':
-                log = 'was hurt by it\'s burn!'
+                log = 'was hurt by its burn!'
 
             elif event == '+slp':
                 log = 'is fast asleep.'
@@ -384,7 +384,7 @@ class BattleLog:
                 log = 'is frozen solid!'
 
             elif event == '-frz':
-                log = 'is out of frozen!'
+                log = 'thawed out!'
 
             elif event == '-slp':
                 log = 'woke up!'
@@ -642,7 +642,7 @@ class BattleLog:
                 log = actor + '\'s team was protected by ' + event + '!'
 
             elif event in ['--auroraveil', '--craftyshield', '--lightscreen', '--reflect']:
-                log = event + ' on ' + actor + '\'s field was destoryed!'
+                log = event + ' on ' + actor + '\'s field was destroyed!'
 
             if log:
                 return log
@@ -783,7 +783,7 @@ class BattleLog:
                 log = 'is exerting pressure!'
 
             elif event == '+unnerve':
-                log = 'makes the pokemons on field to nervous to eat berries!'
+                log = 'makes the Pokémon on the field too nervous to eat berries!'
 
             elif event == '+anticipate':
                 log = 'anticipated danger!'
@@ -813,7 +813,7 @@ class BattleLog:
                 log = 'was hurt by Rough Skin!'
 
             elif event == '+illusion':
-                log = '\'s illusion disappeard!'
+                log = '\'s illusion disappeared!'
 
             elif event == '+truant':
                 log = 'is loafing around!'
@@ -905,7 +905,9 @@ class BattleLog:
         if event in ['lost', 'heal', 'use_item']:
             log = '(' + log + ')'
 
-        return log
+        # the possessive branches begin with "'s" and the actor carries one trailing space; pull the stray
+        # space before every "'s" (pending issue 143: the trainer's possessive came out as " 's")
+        return log.replace(" 's", "'s")
 
     def set_latency(self, latency):
         """The pace of the seats of this battle: how long a line is on show before the next comes.  The log itself
