@@ -114,15 +114,17 @@ class EveryAttributeTheQueriesReadIsOnASeen(unittest.TestCase):
     def test_it_is(self):
         read = _read_of(_tree(QUERIES), THE_POKEMON)
         # since batch 5d-7/5e-2/5g-2 the query-side ability, item and move handlers read Pokemon attributes FOR the
-        # queries; loafs and choice_lock_move are asked only by engine/legality.py (which does not take a Seen view)
+        # queries; loafs, choice_lock_move and assault_vest_keeps_status_moves are asked only by engine/legality.py
+        # (which does not take a Seen view)
         ability_tree = _tree(ABILITY_HANDLERS)
         item_tree = _tree(ITEM_HANDLERS)
         move_tree = _tree(MOVE_HANDLERS)
+        only_of_legality = ('choice_lock_move', 'assault_vest_keeps_status_moves')
         query_handlers = ast.Module(
             body=[node for node in ability_tree.body
                   if not (isinstance(node, ast.FunctionDef) and node.name == 'loafs')]
                  + [node for node in item_tree.body
-                    if not (isinstance(node, ast.FunctionDef) and node.name == 'choice_lock_move')]
+                    if not (isinstance(node, ast.FunctionDef) and node.name in only_of_legality)]
                  + list(move_tree.body),
             type_ignores=[])
         read |= _read_of(query_handlers, THE_POKEMON)
