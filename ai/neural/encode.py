@@ -302,7 +302,7 @@ class Memory:
     def foe_item(self):
         """foe slot -> ``[item id, known, gone]``: what the announcements named of the items of the foe's Pokemon.
         The rules are the engine's (``engine.project.Told``), the ones the projection reads: an event that makes
-        no text tells nothing (Frisk's ``identify``, Incinerate's ``burn_item``, a berry eaten)."""
+        no text tells nothing (a berry eaten, a thrown item)."""
         items = tables().items
         foe = 1 - self.pid
         return dict((slot, [items[name], 1.0, 0.0 if held else 1.0])

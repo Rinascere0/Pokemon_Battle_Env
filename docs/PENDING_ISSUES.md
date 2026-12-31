@@ -57,7 +57,6 @@
 | 133 | 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件：大厅的联机用例两个（两边对战窗口各存一份），网页的动画回放用例一个 | 工程 | — |
 | 135 | 根 README 里对战窗口的截图（`docs/assets/images/gui_cur.jpg`）还是 #7 时候的界面：左下一列按钮，没有动画的三个按钮，也不是大厅里的那一页 | 文档 | — |
 | 136 | 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩 | 接口 | — |
-| 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
 | 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
 | 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
@@ -681,16 +680,6 @@
 - 验证：读代码。`tests/test_information_boundary.py` 的十五项隐藏真值都写在对方和场地上；同一份对局里把 `my_team` 在场那一只的 `status_turn` 从 1 换成 3，这个座位的观察会跟着变。
 - 级别：P3。
 - 来源：信息契约的草案（2026-12-04，#57）第 9 节第 4 点建议这一版不动、记一条待修。收口那一批（阶段 3，2026-12-05）没有另外的指示，照建议取定，没有修。
-
-### 139. Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知"
-
-- 症状：(1) 带 Frisk 的宝可梦上场，战报只有一行"[X's Frisk]"，看不出它看出了对方带着什么；(2) Incinerate 烧掉对方的树果或宝石，战报没有一行说烧掉了什么；(3) Magician、Pickpocket 把对方的道具拿走时，拿到的一方有 `obtain` 的公告，被拿的一方没有任何事件：观察里它的道具还是 `'unrevealed'`，其实是已经没有了。拍落（`knockoff` 带着被打的那一只）和 Trick（双方都有公告）没有这个问题。
-- 位置：`main/utils.py`：Frisk 的 `identify`、Incinerate 的 `burn_item`、Magician 和 Pickpocket 那一段；`engine/mon.py` 的 `lose_item`（换到新道具时公告 `obtain`，只是失去时不公告）；`session/log.py` 的 `translate` 没有这两个事件的文本。
-- 影响：信息契约按公告走，所以这三处的信息不进观察：策略 AI 和旧 AI 把被拿走道具的对方当作"未知"。神经网络的编码器在收口那一批之前自己读 `identify` 和 `burn_item`，那一批起不读了（声明过的差异）。(3) 和第 127 条（Pickpocket 写反了）是同一处代码。
-- 建议：给 `identify`、`burn_item` 出字；失去道具时交一条事件（照拍落的 `knockoff`）。观察会跟着多知道两样，要声明。
-- 验证：读代码（2026-12-05）；`grep -n "identify\|burn_item" session/log.py` 没有结果。
-- 级别：P3。
-- 来源：历史遗留。收口那一批（阶段 3，2026-12-05）把编码器的道具记录换成引擎的账本时发现，没有修。
 
 ### 140. 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类
 

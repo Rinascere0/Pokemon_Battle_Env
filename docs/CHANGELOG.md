@@ -6,6 +6,18 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #195 — Frisk and Incinerate say what they saw and burned; both enter the observation (pending issue 139)
+
+- **是什么：** 修复前，带 Frisk 的宝可梦上场，战报只有一行"[X's Frisk]"，看不出它看出了对方带着什么；Incinerate 烧掉对方的树果或宝石，战报没有一行说烧掉了什么。两件事的观察也不说：信息契约按公告走，`identify`、`burn_item` 这两个事件不出字、账本不理，策略 AI 和旧 AI 把这些当"未知"（原 `PENDING_ISSUES.md` 第 139 条）。第 (3) 条（被 Magician、Pickpocket 拿走道具的一方观察里仍是 `'unrevealed'`）在现在的树上已经不成立——两个特性都公告 `steal`（战报"stole …!"），`Told.note` 按它把被拿一方的道具记成"没有了，名字是……"（写这条时用真实的 `apply_contact` 结算探针核实过），不在这次的改动里。
+- **修法：** `engine/rules/ability_entry.py` 的 Frisk 把第二行公告从 `identify` 换成 `+frisk`（带 `target` 和道具名）——`session/log.py` 里"discovered the opponent's …!"的分支原来就写着，一直没有事件发它；`engine/rules/moves_settle.py` 的 Incinerate 把 `burn_item` 换成 `burnitem`——"…'s … was burned!"的分支同样等在那里。`engine/project.py` 的 `Told.note` 新增两行：`burnitem` 把持有者记成（False，名字），`+frisk` 把被看出的一方记成（True，名字）。两个事件原本就没有别的读者（神经网络的编码器自收口那批起改读账本），改名的连带只有公告文本本身。
+- **声明的差异：** 带 Frisk 的上场公告之后多一行 "X discovered the opponent's Y!"，Incinerate 烧中树果/宝石时多一行 "Y's Z was burned!"；两个座位的投影从此知道 Frisk 看出的道具（知道，名字）、知道烧掉的是什么（没有了，名字）——策略 AI、旧 AI 和编码器跟着多知道这两样。见 [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) 6.2、6.5 节。
+- **验收：** 探针（真实的结算管线）逐条打印事件、战报文本和账本：Frisk/Incinerate 的新文本和账本两行、Pickpocket/Magician 的 steal 与账本、Incinerate 打非树果/宝石的对照（无事发生）全部符合。特征夹具重录：`tests/entry_abilities.json.gz` 41 场面只 `frisk-item` 变（`identify` → `+frisk`，其余逐字节相同）；`tests/settle_moves.json.gz` 73 场面只 `incinerate-berry` 变。规则语料 607 局在今天的树上重打、对旧预期 **0 differ**（预置队伍没有一只带 Frisk 或 Incinerate，语料里本就没有这两条的对局）。钉着旧行为的用例改为新行为：`tests/test_engine_project.py`（账本两行 + 投影 `+frisk`→名字、`burnitem`→没有了）、`tests/test_rl_encode.py`（Memory 三态、编码器特征）。门禁八组全绿（数字见 PR 描述）；`check_docs` 0 断链。
+- **文档：** [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md)（6.2、6.5 补两段，第 10 节删 139）、[`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 139 条。
+
+
+ (Frisk and Incinerate tell what they saw and burned (pending issue 139))
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)

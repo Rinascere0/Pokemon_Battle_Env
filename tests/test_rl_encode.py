@@ -551,10 +551,12 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(memory((mine, 'rockyhelmet', foe, 0)), held('Rocky Helmet'))
         self.assertEqual(memory((mine, 'trick', foe, 0), (foe, 'obtain', None, 'Leftovers')), held('Leftovers'))
         self.assertEqual(memory((mine, 'trick', foe, 0)), {})            # gone, and which one was never told
-        # what makes no text tells nothing, though the engine logs it: Frisk, Incinerate, a berry eaten
-        for quiet in ((mine, 'identify', None, 'Focus Sash'), (mine, 'burn_item', foe, 'Sitrus Berry'),
-                      (foe, 'Figy Berry', None, 0), (foe, 'fling', None, 'Choice Band')):
+        # what makes no text tells nothing, though the engine logs it: a berry eaten, a thrown item
+        for quiet in ((foe, 'Figy Berry', None, 0), (foe, 'fling', None, 'Choice Band')):
             self.assertEqual(memory(quiet), {}, quiet)
+        # Frisk tells what it saw of the one it frisked; Incinerate tells what burned (pending issue 139)
+        self.assertEqual(memory((mine, '+frisk', foe, 'Focus Sash')), held('Focus Sash'))
+        self.assertEqual(memory((foe, 'burnitem', None, 'Sitrus Berry')), gone('Sitrus Berry'))
         # what my Pokemon did, and what was done to them, tells nothing about what the foe holds
         self.assertEqual(memory((mine, 'use_item', None, 'Leftovers'), (foe, 'knockoff', mine, 'Leftovers')), {})
         self.assertEqual(memory((foe, 'switch', None, 'Something')), {})
@@ -580,12 +582,13 @@ class MemoryTests(unittest.TestCase):
             self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE]), (known, gone), k)
         self.assertEqual(ids[7 * (6 + slot) + 2], t.items['Choice Band'])
         self.assertEqual(set(ids[7 * k + 2] for k in range(6, 12) if k != 6 + slot), {0})
-        # Frisk makes no text in this engine: the item of the foe's active is not told
+        # Frisk names the item of the foe's active (pending issue 139): told as held
         frisked = Memory(0)
-        frisked.feed([(mine, 'identify', None, 'Focus Sash')])
+        frisked.feed([(mine, '+frisk', foe, 'Focus Sash')])
         x, ids = encoder.encode(env.state(0), frisked)
         block = x[(6 + slot) * MON_FEATS:(7 + slot) * MON_FEATS]
-        self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE], ids[7 * (6 + slot) + 2]), (0.0, 0.0, 0))
+        self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE], ids[7 * (6 + slot) + 2]),
+                         (1.0, 0.0, t.items['Focus Sash']))
 
 
 class Mapping(unittest.TestCase):
