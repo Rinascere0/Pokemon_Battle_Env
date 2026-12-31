@@ -6,6 +6,16 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #193 — The seat's switch limits are the ones the training environment's masks always said (pending issue 111)
+
+座位的换人校验在两个边界上和训练环境的掩码不一致（待修清单第 111 条）：一方只剩最后一只、它就在场上时，校验收下"换回它自己"的动作（引擎照一次换人结算，撤回和换上的是同一只）；一只都不剩时校验什么位置都收，掩码一个位置都不给。`legal()` 跟着校验说。
+
+修复一处（`engine/legality.py` 的 `may_send_in`——座位的校验 `engine/actions.py` 和 `legal()` 都问它）：在场的位置一律拒、倒下的位置一律拒，不再看还剩几只活的。`ui/ui_player.py` 的窗口玩家留着它自己的措辞，判定改成同一个。这是一处声明的行为差异：那两个边界上本来就不该有问（对局在那时已经结束），一只交进来的手现在被照非法动作拒掉。引擎规则语料不受影响（照脚本打的对局到不了这两个边界）。
+
+回归测试（`tests/test_engine_legal.py`）：`test_the_bench` 改成新口径（最后一只在场上、一只不剩：`legal()` 和校验都拒，理由照掩码），新用例 `test_the_masks_and_the_check_say_the_same_at_the_two_edges` 拿训练环境的三个掩码和校验对着比；`tests/test_engine_actions.py` 的强制换人用例跟着定（那两个位置如今照拒，在场位置先于可以换出的限制被问到）。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)

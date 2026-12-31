@@ -38,7 +38,6 @@
 | 99 | 九个名字的点、撇号、冒号和 é 留在键里，找不到自己的小头像 | 资源 | 无 |
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`data/teams.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
-| 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
 | 116 | 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价 | AI | 472 套（按 500 套数，带命中率不到 100 % 的攻击招式的） |
@@ -459,33 +458,6 @@
 - 影响：3.7 上只是默认不显示的警告，不影响运行。解释器升到 3.8 以后，导入时满屏警告；把输出接走的测试会被打扰。那 25 处里有没有哪一处现在就比较出错，没有逐条看。
 - 建议：逐处换成 `==`、`!=`（先看清每一处比的是什么）；正则加上 `r` 前缀。
 - 验证：2026-12-02 在 Python 3.11.0 上编译，按文件和警告文本计数。2026-12-04（PR #58）更新：`ai/legacy/tool.py`、`ai/legacy/tool2.py` 的各 3 处写在伤害公式里，随公式删掉了；`grep -n " is '\| is not '" engine/*.py main/*.py lib/*.py` 现在是 19 行（`engine/mon.py` 4、`engine/queries.py` 5、`main/utils.py` 9、`engine/queries.py` 1）。拿 `is` 比较现在成立是因为两边是同一个驻留的字面量：`python -c "print(''.join(['b', 'r', 'n']) is 'brn')"` 打出 `False`（前面还有一行 `SyntaxWarning`）。
-
-### 111. 座位的换人校验在两处和训练环境的掩码不一致
-
-- 症状：一方只剩最后一只、它就在场上时，座位的换人校验（`Player.check_valid_switch`）收下换回它自己的动作；训练环境的掩码（`BattleEnv.action_mask`、`switch_mask`、`in_turn_mask`）不给在场的那只，这时一个位置都不给。一方一只都不剩时，校验收任何位置，掩码一个都不给。`legal()`（`engine/legality.py`）按校验那样回答。
-- 位置：`engine/legality.py` 的 `may_send_in`——阶段 3c 起座位的校验（`engine/actions.py` 的 `take_switch`）和 `legal()` 都问它，原来写在 `ai/players.py` 的 `Player.check_valid_switch` 里：在场的那只只在还活着两只以上时才拒（`place == player.pivot and living > 1`），倒下的位置只在还有活着的时才拒（`not player.alive[place] and living > 0`）；`ai/neural/env.py` 的三个掩码：只给活着的、不在场上的位置；`engine/legality.py` 的 `legal()` 的 `bench`。
-- 规则：换人只能换上在场下的宝可梦；最后一只在场时没有可换的。一只都不剩时对局已经结束，不会再问换人。
-- 影响：人打的座位（窗口、网页、联机）交来换回它自己的动作时校验放行，引擎照一次换人结算（撤回和换上的是同一只；这一步清掉什么没有核对），界面自己挡不挡也没有核对。走掩码的座位（训练环境）踩不到；对局的结果不变，基线和记录不受影响。
-- 连带：窗口的玩家 `UI_Player.check_valid_switch`（`ui/ui_player.py`）是同一个判定的另一种写法。
-- 建议：校验改成和掩码一致：在场的位置一律拒，没有活着的就拒。这是一处声明的行为差异，带回归用例；`legal()` 和 `engine/actions.py` 的 `take_switch` 都问 `may_send_in`，改那一处，座位的校验跟着变。
-- 验证：读代码；下面几行在仓库根目录、Python 3.12 下贴进解释器就能复现（第一、三个答复是 `True`，掩码全是 `False`）：
-
-  ```python
-  from types import SimpleNamespace as NS
-  from engine.ids import ActionType
-  from ai.players import Player
-  from ai.neural.env import BattleEnv
-
-  seat = NS(alive=[1, 0, 0, 0, 0, 0], pivot=0, outlet=print, pkms=[NS(name='Mamoswine')] * 6,
-            get_pivot=lambda: NS(name='Mamoswine', can_switch=True))
-  Player.check_valid_switch(seat, {'type': ActionType.Switch, 'item': 0}, common_action=True)
-  list(BattleEnv.switch_mask(NS(players=[seat], kind='turn'), 0))
-  seat.alive[:] = [0] * 6
-  Player.check_valid_switch(seat, {'type': ActionType.Switch, 'item': 3})
-  ```
-
-- 级别：P3（接口不一致，只在两个边界上；走掩码的座位踩不到，对局的结果不变；不影响架构重构各阶段的验收，重构不改它）。
-- 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时读代码发现。
 
 ### 113. 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限
 
