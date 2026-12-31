@@ -37,7 +37,6 @@
 | 98 | `icon.zip` 里 47 个条目不是图片：这些宝可梦在对战窗口的换人位上没有小头像 | 资源 | 无 |
 | 99 | 九个名字的点、撇号、冒号和 é 留在键里，找不到自己的小头像 | 资源 | 无 |
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
-| 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`data/teams.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
@@ -446,15 +445,6 @@
 - 连带：第 98、99 条。
 - 建议：换人位也走 `mini_icon` 的规则。
 - 验证：2026-12-02 读 `icon.zip`：`icon/gastrodon.png` 在，`icon/gastrodoneast.png` 不在；500 套预置队伍解析出来，没有自己图片的只有 Gastrodon-East。对战窗口里换人位的样子没有看过，这一句是读代码。
-
-### 102. 引擎和旧 AI 的文件在 Python 3.8 以上编译时有警告
-
-- 症状（以下逐项统计来自旧环境）：项目原按 3.7 写，2026-12-02 起兼容和验证目标统一为 3.12。在 3.11 上逐个文件编译：`main/utils.py`（14 处）、`main/pokemon.py`（4 处）、`ai/legacy/tool.py`、`ai/legacy/tool2.py`（各 3 处）、`engine/queries.py`（1 处）共 25 处 `SyntaxWarning: "is" with a literal`（拿 `is`、`is not` 去比一个字符串或数字，该用 `==`）；`data/teams.py` 有 10 处 `DeprecationWarning: invalid escape sequence`（正则里的 `\s`、`-` 写在普通字符串里）。
-- 位置：上面六个文件（2026-12-03 架构重构阶段 2g、2h 之后，其中两处的位置变了：`main/pokemon.py` 的 4 处在 `engine/mon.py`，`main/utils.py` 的 14 处里 5 处在 `engine/queries.py`）。
-- 规则：—（工程）。
-- 影响：3.7 上只是默认不显示的警告，不影响运行。解释器升到 3.8 以后，导入时满屏警告；把输出接走的测试会被打扰。那 25 处里有没有哪一处现在就比较出错，没有逐条看。
-- 建议：逐处换成 `==`、`!=`（先看清每一处比的是什么）；正则加上 `r` 前缀。
-- 验证：2026-12-02 在 Python 3.11.0 上编译，按文件和警告文本计数。2026-12-04（PR #58）更新：`ai/legacy/tool.py`、`ai/legacy/tool2.py` 的各 3 处写在伤害公式里，随公式删掉了；`grep -n " is '\| is not '" engine/*.py main/*.py lib/*.py` 现在是 19 行（`engine/mon.py` 4、`engine/queries.py` 5、`main/utils.py` 9、`engine/queries.py` 1）。拿 `is` 比较现在成立是因为两边是同一个驻留的字面量：`python -c "print(''.join(['b', 'r', 'n']) is 'brn')"` 打出 `False`（前面还有一行 `SyntaxWarning`）。
 
 ### 111. 座位的换人校验在两处和训练环境的掩码不一致
 

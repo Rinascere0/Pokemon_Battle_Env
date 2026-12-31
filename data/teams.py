@@ -325,15 +325,15 @@ def read_set():
     with open(path+'/team/ou.txt', 'r') as f:
         s = f.read()
     info = r'^(?P<Name>[a-zA-Z0-9 \-\.\'’:%À-ɏ̀-ͯ]+?)(?: \((?P<Gender>[MF])\))?(?: @ (?P<Item>[a-zA-Z ]+))?'
-    ability = '\n(Ability:\s(?P<Ability>[a-zA-Z0-9 \-]+))'
-    shiny = '(\nShiny:\s(?P<Shiny>[a-zA-Z]+))?'
-    evs = '(\nEVs:\s((?P<hp>[0-9]+)\sHP)?(\s\/\s)?((?P<atk>[0-9]+)\sAtk)?(\s\/\s)?((?P<def>[0-9]+)\sDef)?(\s\/\s)?((?P<spa>[0-9]+)\sSpA)?(\s\/\s)?((?P<spd>[0-9]+)\sSpD)?(\s\/\s)?((?P<spe>[0-9]+)\sSpe)?)?'
-    ivs = '(\nIVs:\s((?P<ihp>[0-9]+)\sHP)?(\s\/\s)?((?P<iatk>[0-9]+)\sAtk)?(\s\/\s)?((?P<idef>[0-9]+)\sDef)?(\s\/\s)?((?P<ispa>[0-9]+)\sSpA)?(\s\/\s)?((?P<ispd>[0-9]+)\sSpD)?(\s\/\s)?((?P<ispe>[0-9]+)\sSpe)?)?'
-    nature = '(\n(?P<Nature>[a-zA-Z]+)\sNature)?'
-    move1 = '(\n\-\s(?P<Move1>[a-zA-Z0-9 \-\[\]]+))'
-    move2 = '(\n\-\s(?P<Move2>[a-zA-Z0-9 \-\[\]]+))?'
-    move3 = '(\n\-\s(?P<Move3>[a-zA-Z0-9 \-\[\]]+))?'
-    move4 = '(\n\-\s(?P<Move4>[a-zA-Z0-9 \-\[\]]+))?'
+    ability = r'\n(Ability:\s(?P<Ability>[a-zA-Z0-9 \-]+))'
+    shiny = r'(\nShiny:\s(?P<Shiny>[a-zA-Z]+))?'
+    evs = r'(\nEVs:\s((?P<hp>[0-9]+)\sHP)?(\s\/\s)?((?P<atk>[0-9]+)\sAtk)?(\s\/\s)?((?P<def>[0-9]+)\sDef)?(\s\/\s)?((?P<spa>[0-9]+)\sSpA)?(\s\/\s)?((?P<spd>[0-9]+)\sSpD)?(\s\/\s)?((?P<spe>[0-9]+)\sSpe)?)?'
+    ivs = r'(\nIVs:\s((?P<ihp>[0-9]+)\sHP)?(\s\/\s)?((?P<iatk>[0-9]+)\sAtk)?(\s\/\s)?((?P<idef>[0-9]+)\sDef)?(\s\/\s)?((?P<ispa>[0-9]+)\sSpA)?(\s\/\s)?((?P<ispd>[0-9]+)\sSpD)?(\s\/\s)?((?P<ispe>[0-9]+)\sSpe)?)?'
+    nature = r'(\n(?P<Nature>[a-zA-Z]+)\sNature)?'
+    move1 = r'(\n\-\s(?P<Move1>[a-zA-Z0-9 \-\[\]]+))'
+    move2 = r'(\n\-\s(?P<Move2>[a-zA-Z0-9 \-\[\]]+))?'
+    move3 = r'(\n\-\s(?P<Move3>[a-zA-Z0-9 \-\[\]]+))?'
+    move4 = r'(\n\-\s(?P<Move4>[a-zA-Z0-9 \-\[\]]+))?'
     total = info + ability + shiny + evs + ivs + nature + move1 + move2 + move3 + move4
     pms = s.split('\n\n')
 

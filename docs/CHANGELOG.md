@@ -8,6 +8,13 @@
 
 ## 2027-01-01
 
+### #198 — No syntax warnings on import: the one `is` with a literal reads `==`, the team regex strings are raw (pending issue 102)
+
+- **是什么：** 在 Python 3.8+ 上导入引擎和队伍解析时满屏 `SyntaxWarning`（原 `PENDING_ISSUES.md` 第 102 条；3.12 实测两处共 11 条：`engine/queries.py` 的 `user.status is 'brn'`，`data/teams.py` 的 `read_set` 里 9 个正则串没写 `r` 前缀——`\s`、`\-` 被当成无效转义。条目里的 25 处 `is` 大多随重构删掉了，今天只剩这一处）。
+- **修法：** `is` 换 `==`（两边都是驻留字面量，行为相同且对非驻留字符串也正确）；9 个正则串加 `r` 前缀（`\n`、`\s`、`\-` 在正则里同义，模式逐字节等价）。`read_set` 是死代码但不在这次的范围里，只修警告不删函数。
+- **验收：** 全树（engine/data/ai/session/ui/app/tools）逐文件 `compile` 计数 **0 条 SyntaxWarning**（改前 11 条）；`tests.test_read_team tests.test_team_text tests.test_engine_queries` 57 条全绿；规则语料 607 局和 `tests.test_engine_legal` 复跑全绿（查询改动行为等价）。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 102 条。
+
 ### #197 — Each test case collected once: the lobby module takes the setup module's class through its module (pending issues 140, 160)
 
 - **是什么：** `tests/test_ui_lobby.py` 按名字导入了 `tests.test_ui_setup.py` 的 `LocalBattleTests`（连同它要用的几个辅助函数），unittest 的发现把模块命名空间里每一个 `TestCase` 类都收进来——这 8 个用例在全套里各跑了两遍，各处报的全套个数都比实际多 8（原 `PENDING_ISSUES.md` 第 140、160 条，两条同一处代码）。
