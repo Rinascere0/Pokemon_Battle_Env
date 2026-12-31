@@ -761,7 +761,6 @@ def _free_port():
 
 def cmd_run(args):
     import shutil
-    import tempfile
 
     out = os.path.abspath(args.out)
     runs = runs_for(os.path.abspath(args.corpus))
