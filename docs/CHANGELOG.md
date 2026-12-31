@@ -8,6 +8,13 @@
 
 ## 2027-01-01
 
+### #197 — Each test case collected once: the lobby module takes the setup module's class through its module (pending issues 140, 160)
+
+- **是什么：** `tests/test_ui_lobby.py` 按名字导入了 `tests.test_ui_setup.py` 的 `LocalBattleTests`（连同它要用的几个辅助函数），unittest 的发现把模块命名空间里每一个 `TestCase` 类都收进来——这 8 个用例在全套里各跑了两遍，各处报的全套个数都比实际多 8（原 `PENDING_ISSUES.md` 第 140、160 条，两条同一处代码）。
+- **修法：** `tests/test_ui_lobby.py` 改成 `import tests.test_ui_setup as setup_tests` 经模块去取那个类（10 处调用点），辅助函数和常量照旧按名导入。`tests/test_ci_tools.py` 新增 `DiscoveryTests.test_no_case_is_collected_twice`：整套发现一遍，用例 id 与集合一致（约 1.4 秒，不执行任何用例）。
+- **验收：** 发现收集 2,212 个 id、0 重复（改动前 2,220 个含 8 个重复）；`tests.test_ci_tools tests.test_ui_lobby tests.test_ui_setup` 160 条全绿；desktop+tools 两组 641 条（638 过、3 条预期跳过）。各组用例数随之修正（`CLAUDE.md`：全套 2,212、desktop 441、tools 200）。
+- **文档：** [`CLAUDE.md`](../CLAUDE.md) 计数三处、[`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 140、160 条。
+
 ### #196 — The seat's own drawn lengths are hidden too (pending issue 136)
 
 - **是什么：** 修复前，`Game.get_state(pid)` 里我方的睡眠还剩几回合（入睡时随机定的 1–3）、混乱和缠住的计数、替身的血量、还没公告的畏缩都是真值——真实对局里自己也不知道这些。对方的那些按信息契约不给了，我方的照旧（原 `PENDING_ISSUES.md` 第 136 条；契约第 8 节第 4 点当时按建议取定"这一版不动"）。

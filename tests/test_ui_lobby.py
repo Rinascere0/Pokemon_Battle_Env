@@ -52,7 +52,8 @@ from ui.dialogs.team_preview import STATUS_EMPTY, STATUS_INVALID, STATUS_VALID
 from ui.dialogs.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog
 from tests.test_tiers import signature
 from tests.test_ui_client import FakeClient
-from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, LocalBattleTests, first_preset_that_parses, quiet, shown_team
+import tests.test_ui_setup as setup_tests   # the module, not its TestCase: the loader would collect it twice
+from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, first_preset_that_parses, quiet, shown_team
 from tests.test_ui_status import _state
 from tests.test_web_server import _FakeRedis, _free_port, _qt_messages, _until, _FROM_ANOTHER_THREAD
 from ui.lobby import BattleWindow, LobbyWindow
@@ -540,7 +541,7 @@ class StartTests(LobbyCase):
                          (True, True, False, False, False))
         self.assertIs(lobby.battle_stack.currentWidget().window, window)   # on the page, in the middle of it
         game = window.client.game
-        LocalBattleTests.once_teams_are_loaded(game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(game)
         self.assertEqual(game.play_mode, '1p')
         self.assertIs(type(game.players[0]), RandomPlayer)              # the opponent shown
         human = game.players[1]
@@ -561,7 +562,7 @@ class StartTests(LobbyCase):
         QTest.mouseClick(d.btn_start, Qt.LeftButton)                    # the other Start
         second = lobby.battle_window
         self.assertIsNot(second, window)
-        LocalBattleTests.once_teams_are_loaded(second.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(second.client.game)
         self.assertIs(type(second.client.game.players[0]), RandomPlayer)
         self.assertEqual(signature(second.client.game.players[1].pkms), shown_team(tid))
         second.close()                                                   # as the lobby closing would
@@ -577,7 +578,7 @@ class StartTests(LobbyCase):
         lobby = self.lobby()
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         window = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(window.client.game)
         QTest.mouseClick(lobby.nav_home, Qt.LeftButton)
         self.assertEqual((lobby.page, lobby.nav_battle.isChecked(), lobby.nav_home.isChecked()), ('home', False, True))
         self.assertTrue(lobby.nav_battle.isVisible())
@@ -599,7 +600,7 @@ class StartTests(LobbyCase):
         lobby = self.lobby()
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         window = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(window.client.game)
         closed = []
         window.closing.connect(lambda w: closed.append(w))
         lobby.close()
@@ -683,7 +684,7 @@ class BattleTabsTests(LobbyCase):
         lead: the fourth message the window is shown (its play queue paces them, session/play.py)."""
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         window = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(window.client.game)
         self.assertTrue(_until(lambda: window.action_required in lobby_mod.WAITING, 10, self.app.processEvents),
                         'the window was not asked for its lead')
         self.settle()
@@ -703,7 +704,7 @@ class BattleTabsTests(LobbyCase):
         self.assertTrue(lobby.btn_start.isEnabled())                 # a battle on the page does not keep Start
         second = self.opened(lobby)
         self.assertIsNot(second, first)
-        LocalBattleTests.once_teams_are_loaded(second.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(second.client.game)
         self.assertEqual((lobby.windows, lobby.battle_window, lobby.launch_state, lobby.page),
                          ([first, second], second, 'in_battle', 'battle'))
         tabs = self.tabs(lobby)
@@ -1262,12 +1263,12 @@ class OnlineTests(LobbyCase):
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.page), ('in_battle', True, 'battle'))
         first = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(first.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(first.client.game)
         self.assertTrue(lobby.setup.btn_start.isEnabled())            # the set-up was handed back once the window was up
         QTest.mouseClick(lobby.setup.btn_start, Qt.LeftButton)        # the battle centre's Start
         second = lobby.battle_window
         self.assertIsNot(second, first)
-        LocalBattleTests.once_teams_are_loaded(second.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(second.client.game)
         self.assertEqual((lobby.windows, lobby.page), ([first, second], 'battle'))
         second.close()
         self.assertEqual((lobby.launch_state, lobby.battle_window), ('in_battle', first))
@@ -1498,7 +1499,7 @@ class ComingBackTests(LobbyCase):
         ubers = list_preset_team_ids('ubers')
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         window = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(window.client.game)
         rematch = self.rematch_dialog()
         self.addCleanup(rematch.done, 0)
         rematch.combo_tier.setCurrentIndex(rematch.combo_tier.findData('ubers'))
@@ -1528,7 +1529,7 @@ class ComingBackTests(LobbyCase):
         self.assertEqual(d.shown_preset(), ou[2])                     # what the search leaves
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         window = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        setup_tests.LocalBattleTests.once_teams_are_loaded(window.client.game)
         window.close()                                                # back: nothing else wrote the settings
         self.assertEqual((d.search.text(), d.shown_preset(), ou[9] in d.favourite_ids()), ('Mawile', ou[2], True))
         self.assertFalse(d.reload_settings())

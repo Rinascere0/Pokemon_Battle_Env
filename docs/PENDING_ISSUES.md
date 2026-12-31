@@ -56,7 +56,6 @@
 | 132 | `net/server.py` 里的两处小卫生问题：一个没用到的 import（`QAbstractSocket`），一条状态行把 Disconnected 拼成了 Disconnectd | 工程 | — |
 | 133 | 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件：大厅的联机用例两个（两边对战窗口各存一份），网页的动画回放用例一个 | 工程 | — |
 | 135 | 根 README 里对战窗口的截图（`docs/assets/images/gui_cur.jpg`）还是 #7 时候的界面：左下一列按钮，没有动画的三个按钮，也不是大厅里的那一页 | 文档 | — |
-| 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
 | 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
 | 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
 | 143 | 战报里的英文措辞：四处 `it's`（应为 its），其中一处还把 poison 拼成 posion；宝可梦主人的 `'s` 前多一个空格；解冻写成 "is out of frozen!" | 界面 | — |
@@ -72,7 +71,6 @@
 | 156 | `plans/STAGE4_SESSION.md` 3.4 节说"联机线上走了 JSON，元组到了客户端是列表"，说得不准 | 文档 | — |
 | 157 | 交答顺序影响结算顺序，确定性依赖线程调度：同样队伍、种子和动作，答案到达的先后变了，首发的先后和同速时谁先出手就变 | 工程 | — |
 | 158 | 连打几局时，第二局起选首发那一问的状态里回合数是上一局打到的（会话两局之间不把 `Round` 归零；4e 之前是 `Game.mainloop`） | 工程 | — |
-| 160 | 全套测试把 `LocalBattleTests` 收了两遍（`tests/test_ui_lobby.py` 为了用旁边的辅助函数导入了这个类）：报出的个数多 8 个，多跑一份 | 工程 | — |
 | 161 | `ui/battle_window.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
 | 165 | `app/web_server.py` 说它只用标准库，导入它却要有 PyQt5 | 工程 | — |
 | 163 | 联机：一个人在等对手的时候离开，之后来的两个客户端被放进两局，各等各的，碰不上 | 接口 | —（联机） |
@@ -670,34 +668,6 @@
 - 级别：P3。
 - 来源：历史遗留（#7 换上的，大厅 #50 和对战动画 #59 之后都没有换过）。2026-12-05 改对战窗口布局那一轮（PR #69）让差别更大了；在 Checkpoint 里问过用户要不要换，没有答复，按工作流程第 6 条记在这里。
 
-### 140. 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类
-
-- 症状：`python -m unittest discover -s tests -t .` 报的"Ran 1263 tests"里有 7 个用例各跑了两遍（`LocalBattleTests` 的 7 个，id 一模一样），不同的用例其实是 1,256 个。单独跑 `tests.test_ui_lobby` 是 51 个，其中 7 个是 `tests.test_ui_setup` 的。
-- 位置：`tests/test_ui_lobby.py` 第 50 行 `from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, LocalBattleTests, first_preset_that_parses, quiet, shown_team`。unittest 的 `loadTestsFromModule` 把一个测试模块的命名空间里每一个 `TestCase` 子类都收进来，不管它定义在哪个模块。
-- 规则：—（是测试的组织，不是对局的问题）。每个用例在全量里跑一遍，报出来的个数是实在的。
-- 影响：多跑 7 个对局用例（几秒）；各处写下的"全套 N 个"都比实际多 7（#69 的门禁写的 1,263 也是）；`tests/test_ui_setup.py` 改了这几个用例，这一份重复的不会自己变。
-- 连带：收口那一批新加的 `tests/test_smart_ai_told.py` 起初也这样导入了 `tests/test_smart_ai.py` 的 `BehaviourTests`（4 个用例各跑两遍），开 PR 之前改掉了（阶段 3 收口的 PR #70）。
-- 建议：改成 `import tests.test_ui_setup as setup_tests`，经模块去取；再加一条守着的用例——没有哪个测试模块的命名空间里放着别的模块定义的 `TestCase` 类（把全套的 id 收集一遍，重复的为 0）。
-- 验证：在仓库根目录（2026-12-05，`master` `ffd5983`）：
-
-      python - <<'EOF'
-      import collections, unittest
-      suite = unittest.defaultTestLoader.discover('tests', top_level_dir='.')
-      def walk(node):
-          for item in node:
-              if isinstance(item, unittest.TestSuite):
-                  yield from walk(item)
-              else:
-                  yield item
-      ids = collections.Counter(test.id() for test in walk(suite))
-      print(sum(ids.values()), len(ids))
-      print(sorted(name for name, count in ids.items() if count > 1))
-      EOF
-
-  第一行是 `1263 1256`，第二行是 `LocalBattleTests` 的 7 个 id。
-- 级别：P3。
-- 来源：历史遗留（#50 带进来的，2026-12-03）。收口那一批（阶段 3，2026-12-05）核对自己加了多少用例时发现，没有修。
-
 ### 141. 桌面的对战窗口在第一个状态到来以前，底部六个换人位是白块（没有人给它们样式）；网页上是深色的
 
 - 症状：对战窗口开出来、第一个状态还没到的时候，底部六个换人位是浅色的空块（调色板的 `#efefef` 带渐变，中心是 `#f5f5f5`），和对局里深色的换人位不一样，和窗口其余部分也不一样。状态一到，`refresh` 逐个上色，才变成深色的。网页的窗口里它们从一开始就是深色的（`web/client.css` 的 `.slot`）。
@@ -976,17 +946,6 @@
 - 级别：P3。
 - 来源：历史遗留（`game_nums` 连打是项目原有的）。2026-12-08 做阶段 4 的第二批 4b、写连打几局的用例时见到，没有修。
 - 进展（2026-12-09，重构阶段 4e，PR #83）：`Game.mainloop` 删除；会话的 `Session._game` 照旧不归零，症状和验证命令都不变，没有修。
-
-### 160. 全套测试把 `LocalBattleTests` 收了两遍：报出的个数多 8 个，时间多一份
-
-- 症状：`python -m unittest discover -s tests -t .` 报的个数比各个测试模块里 `def test_` 的合计多 8 个（重构阶段 4c 的树上 1,452 个对 1,444 个）。多出来的正是 `tests/test_ui_setup.py` 的 `LocalBattleTests` 的 8 个用例：它们在大厅那一组（`tests/test_ui_lobby.py`）里又各跑了一遍。4c 之前的树上是多 7 个（1,436 个对 1,429 个），那时这个类有 7 个用例。
-- 位置：`tests/test_ui_lobby.py` 为了用这个类带出的几个辅助函数和常量（`quiet`、`shown_team`、`first_preset_that_parses`、`BROKEN_TEXT`、`SAMPLE_TEXT`），写的是 `from tests.test_ui_setup import …, LocalBattleTests, …`。unittest 的发现把一个模块里每一个 `TestCase` 类都收进来，导入进来的那一个也收。
-- 规则：—（测试的组织）。
-- 影响：只影响全套测试报出的个数和用时（这 8 个用例各开一局真的对局），和单独跑 `tests.test_ui_lobby` 时的个数与用时；结论不受影响。
-- 建议：`tests/test_ui_lobby.py` 只导入要用的函数和常量；它要是真要再跑一遍这几个用例，就写一个子类明确地继承 `LocalBattleTests`，并写明为什么。
-- 验证：2026-12-08 用 unittest 的加载器数了两棵树，各在一个进程里（这一批建分支的提交 `80bf7bf` 和这一批的树；4b 没有动这些模块）：整套发现里类定义在 `tests/test_ui_setup.py` 的用例是 90 个、92 个，单独加载这个模块是 83 个、84 个（4c 多的那一个是它新加的），其中 `LocalBattleTests` 7 个、8 个；单独加载 `tests.test_ui_lobby` 是 61 个、62 个，其中 7 个、8 个的类定义在 `tests/test_ui_setup.py`。各个测试模块里 `def test_` 的合计：`80bf7bf` 上 1,408 个，加上 4b 新加的 21 个是 1,429 个（4b 的全套报 1,436 个），这一批的树上 1,444 个。脚本和输出在重构阶段 4c 的记录里（`tools/collect_counts.py`、`evidence/tests/counts-*.txt`）。
-- 级别：P3。
-- 来源：大厅的测试写的时候起就有。2026-12-08 做阶段 4 的第三批 4c、核全套测试的个数为什么是 1,452 时见到，没有修。
 
 ### 161. `ui/battle_window.py` 导入时在标准输出打一行 `path <资源目录>`
 
