@@ -6,6 +6,18 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #189 — The online window says what it knows before the first message (pending issue 155)
+
+从大厅联机，窗口开出来、正在连服务器或者已经连上、对局的第一条消息还没到的时候，桌面窗口顶上的提示语是空的；页面的窗口在同一段时间里写着 Waiting for a match…。两头的措辞表里都有这一句（`matchmaking`）：页面开出来的时候就刷新提示语，桌面的大厅开联机窗口的时候没有人调 `flush_ui`（它只把对局的状态复位、刷新提示语，不动别的）——是桌面漏了一步（待修清单第 155 条）。
+
+修复一行：`ui/lobby.py` 开联机窗口之后调一次 `window.flush_ui()`。回归测试：`tests/test_ui_lobby.py` 的联机用例里加了一条——窗口开出来提示语就是 `Waiting for a match…`、显示着。`docs/WEB_CLIENT.md` 第 4 节按那条自己的话删去登记的一行，`docs/plans/EQUIVALENCE_TOOL.md` 的登记表注明 `initial:/prompt` 从这次修复起录的基线不用再留下（旧基线照旧）。
+
+### #189 — Closed as already fixed: the bare switch slots are dark from the start (pending issue 141)
+
+待修清单第 141 条（桌面窗口开出、第一个状态没到时，底部六个换人位是浅色的空块 `#efefef`）在 `master` 上已经不在：2026-12-12 重设计起换人位是自绘的 `TeamCard`，卡片的地面画的是调色板的 `C_CARD`（`#252F40`，深色），建出来第一遍 paint 就是深色的，和网页的 `.slot` 一样。条目自己的复现读到的是按钮的调色板（`#efefef` 是任何没上样式的 `QPushButton` 的默认按钮色，被 `paintEvent` 盖住，看不见）。2027-01-01 在 `9350d0e` 上离屏渲染核实：第一个状态到来之前，六个换人位的顶条像素 `#121722`、卡身 `#252f40`。条目删去，不需要代码改动。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)

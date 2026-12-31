@@ -1400,6 +1400,7 @@ class LobbyWindow(QMainWindow):
         client = Client(0)
         window = BattleWindow(client, 0, online=True, embedded=True)
         window.closing.connect(self._window_closing)
+        window.flush_ui()                 # the prompt says what the seat knows before the first message (issue 155)
         try:
             client.set_pending_team_choice(setup.team)
             client.connect_to_server(host, int(port), username, password)   # the dialog checked the port

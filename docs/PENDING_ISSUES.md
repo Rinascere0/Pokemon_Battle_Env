@@ -59,7 +59,6 @@
 | 136 | 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩 | 接口 | — |
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
-| 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
 | 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
 | 143 | 战报里的英文措辞：四处 `it's`（应为 its），其中一处还把 poison 拼成 posion；宝可梦主人的 `'s` 前多一个空格；解冻写成 "is out of frozen!" | 界面 | — |
 | 144 | Burn Up 用掉火属性以后战报里没有这一句：引擎报的 `remove_type` 事件在日志里没有对应的措辞，写好了的那一支因为重复的 `add_type` 永远走不到 | 界面 | 无（502 个队伍文件里没有带 Burn Up 的） |
@@ -70,7 +69,6 @@
 | 152 | 开着动画时桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新 | 界面 | — |
 | 153 | 倒下那一下的 HP 条被同一节拍里后面的提示点冲掉，场上留着 `0.0%`（两头都有，Speed 4× 下偶发） | 界面 | — |
 | 154 | 联机服务器停在一场刚认输的对局上时，对局的线程（4e 起是会话的线程）在 `game_end` 里 `KeyError` | 工程 | — |
-| 155 | 桌面的联机窗口在第一条消息到来以前不显示 Waiting for a match…（页面显示） | 界面 | — |
 | 156 | `plans/STAGE4_SESSION.md` 3.4 节说"联机线上走了 JSON，元组到了客户端是列表"，说得不准 | 文档 | — |
 | 157 | 交答顺序影响结算顺序，确定性依赖线程调度：同样队伍、种子和动作，答案到达的先后变了，首发的先后和同速时谁先出手就变 | 工程 | — |
 | 158 | 连打几局时，第二局起选首发那一问的状态里回合数是上一局打到的（会话两局之间不把 `Round` 归零；4e 之前是 `Game.mainloop`） | 工程 | — |
@@ -720,35 +718,6 @@
 - 级别：P3。
 - 来源：历史遗留（#50 带进来的，2026-12-03）。收口那一批（阶段 3，2026-12-05）核对自己加了多少用例时发现，没有修。
 
-### 141. 桌面的对战窗口在第一个状态到来以前，底部六个换人位是白块（没有人给它们样式）；网页上是深色的
-
-- 症状：对战窗口开出来、第一个状态还没到的时候，底部六个换人位是浅色的空块（调色板的 `#efefef` 带渐变，中心是 `#f5f5f5`），和对局里深色的换人位不一样，和窗口其余部分也不一样。状态一到，`refresh` 逐个上色，才变成深色的。网页的窗口里它们从一开始就是深色的（`web/client.css` 的 `.slot`）。
-- 位置：`ui/battle_window.py` 的 `Client_UI.init_ui`：换人位（`pkm_switch_0` 到 `pkm_switch_5`）建出来时没有样式表，颜色是到 `refresh` 里按状态上的。
-- 规则：—（观感，不是对局的问题）。界面以桌面为准，这里是网页的那一个对。
-- 影响：桌面客户端，一扇窗口开出来到第一个状态之间：联机的窗口连上以前看得最久，人机的窗口是开局以前的一瞬。2026-12-06 记这一条时说的是回放窗口刚打开、还没有载入回放的那一会儿；#72（2026-12-07）起回放先问文件，窗口一开就带着回放，那一幕见不到了。
-- 连带：素材没有检出的时候（`resource/assets` 是空的），同一扇窗口里 Mega 和 Z-Move 两个按钮里没有图，只有按钮上写的名字（#72 起；以前是两个没有字的勾选框）。那是素材缺失的检出，不是支持的状态，没有另记。
-- 建议：换人位建出来的时候按"空位"上一次底色，或者给它们一条样式表；网页不用动。
-- 验证：2026-12-06 在 `2fb11e3` 和它上面的分支上读到了同一个值（离屏 Qt，大厅里点"回放"，读第一个换人位）；2026-12-07 在 #72 的分支上重读：联机的窗口、人机的窗口和刚建出来的回放窗口都是这个值，回放窗口有了文件以后是深色的（一条样式表，调色板 `#22242e`）。在仓库根目录这样复现（一扇联机的窗口，没有连、没有状态）：
-
-      python - <<'EOF'
-      import os
-      os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-      from unittest.mock import patch
-      from PyQt5.QtWidgets import QApplication
-      app = QApplication([])
-      import ui.battle_window as client_ui
-      from app.desktop import Client
-      with patch.object(client_ui, '_ensure_icon_dir', lambda: None):   # does not unpack the icons into the repository
-          window = client_ui.Client_UI(Client(0), 0, online=True, ask_setup=False)
-      slot = window.pkm_switch[0]
-      print(repr(slot.styleSheet()), slot.palette().button().color().name(), slot.isEnabled())
-      window.close()
-      EOF
-
-  打印 `'' #efefef False`：没有样式表，调色板的按钮色是浅灰，不可点。
-- 级别：P3。
-- 来源：历史遗留（回放窗口一直这样；#50 起它开在大厅的页上，2026-12-03）。做对战标签那一轮（PR #71）截图时看到，没有修。2026-12-07 做对战窗口重排（PR #72）时回放改成先问文件，原先记的那一幕跟着不见了，条目改成还见得到的情形，仍没有修。
-
 ### 142. Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的
 
 - 症状：带 Gastrodon-East 的队伍打一局，它上场时场地上那一格是空的，正反面都一样；场地左右两列缩略图里它的位置也是空的。开着动画同样空着（画布读不到这个文件，退回 `<img>`，`<img>` 也读不到）。对战设置里同一只宝可梦的预览有图：那里没有形态自己的文件时退回物种的那一份，对战窗口不退。
@@ -898,35 +867,6 @@
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 做阶段 4 的第一批 4a（`tools/wire.py`）时见到，没有修。
 - 进展（2026-12-09，重构阶段 4e，PR #83）：`Game._finalize_aborted_round` 随线程版对局删除。认输的那一局改由会话的线程记（`session/session.py` 的 `Session._given_up` 调 `Server.game_end`）；`Server.flush_server` 照旧先结束对局、取消会话，不等它收尾就清账，同样的先后在读得到的代码里还在。没有复现，级别不变。
-
-### 155. 桌面的联机窗口在第一条消息到来以前不显示 Waiting for a match…
-
-- 症状：从大厅联机，窗口开出来、正在连服务器或者已经连上、对局的第一条消息还没到的时候，桌面窗口顶上的提示语是空的。页面的窗口在同一段时间里写着 Waiting for a match…。两头 `_prompt_phase` 的措辞表里都有这一句（`matchmaking`）：页面的窗口在重新排版（`relayout`）时刷新提示语，所以一开出来就有；桌面的大厅开联机窗口的时候只把 Connect 按钮写成 Connecting…，没有人调 `flush_ui`，要到第一条消息的 `update` 才刷新。
-- 位置：`ui/lobby.py` 开联机窗口的那一段（`window = BattleWindow(client, 0, online=True, embedded=True)` 之后，约第 1310–1318 行）；`ui/battle_window.py` 的 `Client_UI._prompt_phase`（第 1777–1795 行）和 `_refresh_prompt`（第 1797 行起）；页面 `web/battle.js` 的 `relayout`（第 699 行起，里面调 `_refresh_prompt`）。
-- 规则：—（观感）。
-- 影响：桌面客户端的联机窗口，从开出来到第一条消息之间（等配对的时候）。
-- 连带：两个窗口对账时，联机的 18 份 dump 的 `initial` 行在 `/prompt/0`、`/1`、`/2` 上不同，登记为留下不比的（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节）。
-- 建议：桌面大厅开联机窗口之后调一次 `window.flush_ui()`（它只把对局的状态复位、刷新提示语，不动别的）；要是不要这一句，就把页面 `relayout` 里的刷新收掉。按措辞表的意思是两头都写，桌面漏了一步。
-- 验证：2026-12-07 在 `158a40f` 上读代码，并用 `tools/ui_dump.py` 对过两头（证据在阶段 4 的基线目录的 `log/compare/plain-qt-web-all.txt`）。在仓库根目录这样看桌面窗口（离屏 Qt；和 `ui/lobby.py` 开出来的是同一种构造）：
-
-      QT_QPA_PLATFORM=offscreen python - <<'EOF'
-      from unittest.mock import patch
-      from PyQt5.QtWidgets import QApplication
-      app = QApplication([])
-      import ui.battle_window as client_ui
-      from app.desktop import Client
-      with patch.object(client_ui, '_ensure_icon_dir', lambda: None):   # does not unpack the icons into the repository
-          window = client_ui.Client_UI(Client(0), 0, online=True, ask_setup=False)
-      print(repr(window.prompt_label.text()), window.prompt_label.isHidden(), window._prompt_phase())
-      window.flush_ui()
-      print(repr(window.prompt_label.text()), window.prompt_label.isHidden())
-      window.close()
-      EOF
-
-  打印 `'' True matchmaking`，然后是 `'Waiting for a match…' False`：按它自己的状态，提示语该是那一句，只是没有人刷新。
-- 级别：P3。
-- 来源：历史遗留（哪一次改动引入的没有查，#71 把对战开在大厅的页上之后是这样）。2026-12-07 做阶段 4 的第一批 4a 时见到，没有修。
-- 进展（2026-12-09，重构阶段 4f-2，PR #88）：没有修，症状不变。这一条点名的 `Client_UI._prompt_phase` 已经不在窗口里：判断阶段的那一段是 `ui/presenter.py` 的 `Presenter.prompt_kind`，窗口的 `_refresh_prompt` 问它。上面那段代码里打印的最后一项改成 `window._presenter.prompt_kind(window.action_required, replaying=window._replay_active, replay_done=window._replay_done, me=window.client.my_player_name())`，`flush_ui()` 前后打印的还是那两行（2026-12-09 在 4f-2 的树上看过）；位置里写的行号是当时的。
 
 ### 156. `plans/STAGE4_SESSION.md` 3.4 节说"联机线上走了 JSON，元组到了客户端是列表"，说得不准
 
