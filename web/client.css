@@ -290,11 +290,14 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #foepkm_mini_4 { left: 548px; top: 217px; }
 #foepkm_mini_5 { left: 548px; top: 267px; }
 
-/* the two Pokémon on the field: QLabel with a QMovie, left-aligned and vertically centred */
-.pivot { width: 250px; height: 250px; display: flex; align-items: center; }
+/* the two Pokémon on the field: QLabel with a QMovie.  The picture is pressed to the box's bottom, and the
+   box's bottom edge is the line the pictures stand on -- my feet at 353, the other side's at 244 of the
+   field (the picture's ground, 342 and 232 of its 370; pending issue 206; the desktop window's own pivots
+   stand in the same boxes, ui/fx_plan.py ZONES['off']) -- 4/6 px of the picture's own bottom edge kept */
+.pivot { width: 250px; height: 250px; display: flex; align-items: flex-end; justify-content: center; }
 .pivot img { display: block; }
-#myPivot { left: 100px; top: 142px; }
-#foePivot { left: 370px; top: 22px; }
+#myPivot { left: 100px; top: 107px; padding-bottom: 4px; }
+#foePivot { left: 370px; top: 0px; padding-bottom: 6px; }
 
 /* The player's plates (badges, name, HP bar) start where the round badge's left edge was (72), as over the
    Pokémon while they are on ([data-fx="on"] below).
@@ -318,8 +321,8 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .field-caption .cap-rest { flex: none; padding-left: 4px; }
 /* _field_caption_style_hidden(): the label stays where it is and shows nothing */
 .field-caption.off { padding: 0; border: 0; background: transparent; color: transparent; }
-#myPivotCaption { left: 72px; top: 172px; }
-#foePivotCaption { left: 350px; top: 52px; }
+#myPivotCaption { left: 72px; top: 183px; }
+#foePivotCaption { left: 350px; top: 84px; }
 
 /* QLabel#PkmBadges: a row of tags one row above the name, as wide as what it holds.  Each tag is on a
    ground of its own (_pivot_tokens, format.js) -- a status condition in its colour, a stat stage or a
@@ -339,8 +342,8 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 }
 .pkm-badges.wrapped { background-color: rgba(10, 12, 22, 0.62); padding: 0 6px; }
 .pkm-badges span { font-weight: 600; }
-#myPivotBadges { left: 72px; top: 150px; }
-#foePivotBadges { left: 350px; top: 30px; }
+#myPivotBadges { left: 72px; top: 161px; }
+#foePivotBadges { left: 350px; top: 62px; }
 
 /* the HP bar: a track (QLabel, _hp_track_style_active), the bar in it and the percentage at its right.  The track is
    a dark tag like the name above it (it was white); the bar stands 2 within it and is at most 96 wide (of the
@@ -360,8 +363,8 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   text-align: right;
   pointer-events: none;                       /* Qt.WA_TransparentForMouseEvents */
 }
-#myPivotMaxHP, #myPivotHP, #myPivotPct { left: 72px; top: 192px; }
-#foePivotMaxHP, #foePivotHP, #foePivotPct { left: 350px; top: 72px; }
+#myPivotMaxHP, #myPivotHP, #myPivotPct { left: 72px; top: 203px; }
+#foePivotMaxHP, #foePivotHP, #foePivotPct { left: 350px; top: 104px; }
 
 /* ---- the battle animated (web/fx.js): only while "Animation" is on ---------------------- */
 /* The canvas in #bg is the stage: the backdrop itself (the page's own picture of the field, which the
@@ -848,12 +851,10 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-layout="tall"] #myPivot { grid-area: 4 / 2 / 7 / 3; }
 [data-layout="tall"] #window .pkm-info { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
 /* the sprites stand on the ground, not in the middle of the air (the user's word of 2026-12-21): the box's
-   bottom edge is the ground line, a little inset, and a small Pokémon keeps its feet on it -- they were
-   centred, and the small ones hung above the field.  The stage draws the same line while it plays
-   (web/fx.js Stage.fit, the plan's FEET_INSETS) */
-[data-layout="tall"] #window .pivot { min-width: 0; justify-content: center; align-items: flex-end; }
-[data-layout="tall"] #window #myPivot { padding-bottom: 4px; }
-[data-layout="tall"] #window #foePivot { padding-bottom: 6px; }
+   bottom edge is the ground line, a little inset, and a small Pokémon keeps its feet on it -- the base
+   .pivot rule has pressed them to the box's bottom since the line reached the desk as well (pending issue
+   206); the stage draws the same line while it plays (web/fx.js Stage.fit, the plan's FEET_INSETS) */
+[data-layout="tall"] #window .pivot { min-width: 0; }
 [data-layout="tall"] #window .pivot img { max-width: 100%; max-height: 100%; }
 [data-layout="tall"] #window [id^="mypkm_mini"] { grid-column: 1; }
 [data-layout="tall"] #window [id^="foepkm_mini"] { grid-column: 4; }

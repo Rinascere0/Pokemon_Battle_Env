@@ -1008,6 +1008,7 @@ class Client_UI(QWidget):
 
         self.myPivot = QLabel(field)
         self.myPivot.setGeometry(*zones['my'])
+        self.myPivot.setAlignment(Qt.AlignBottom | Qt.AlignHCenter)   # the feet on the box's line (issue 206)
         self.myPivot.setMovie(QMovie())
 
         self.myPivotCaption = _make_field_caption(field)
@@ -1036,6 +1037,7 @@ class Client_UI(QWidget):
 
         self.foePivot = QLabel(field)
         self.foePivot.setGeometry(*zones['foe'])
+        self.foePivot.setAlignment(Qt.AlignBottom | Qt.AlignHCenter)  # the feet on the box's line (issue 206)
         self.foePivot.setMovie(QMovie())
 
         self.foePivotCaption = _make_field_caption(field)
