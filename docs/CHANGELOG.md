@@ -6,6 +6,15 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #194 — A set writing more than four moves is refused instead of silently trimmed (pending issue 198)
+
+- **是什么：** 修复前，队伍文本里一只宝可梦写了五个或六个 `- ` 招式行时，正则只读前四行（`Move1`–`Move4`），多出来的行悄悄丢掉：队伍检查答 `valid`、`issues` 为空，对局里这只宝可梦只有前四个招式。少于四个是拦住的，多于四个不看。预置队伍 500 套碰不到（都是四个招式），自己粘贴、编辑的队伍会带着少掉的招式进对局（原 `PENDING_ISSUES.md` 第 198 条）。
+- **修法：** `data/teams.py` 的 `_parse_set` 在"读到 4 个"的检查之后数这一段里以 `- ` 开头的行，多于四个报 `TeamParseError`：`"{Name} 写了 {n} 个招式: 引擎按 4 个招式槽运作，多余的招式读不进来"`。`ui/dialogs/team_preview.py` 的 `check_team` 列读到的错误，跟着拦住（接口没变）。
+- **验收：** 新用例 [`../tests/test_read_team.py`](../tests/test_read_team.py) `test_a_set_with_more_than_four_move_lines_is_refused_with_the_count`（5 行、6 行各报错并带个数；修复前失败）；按原条目"验证"里的脚本在修复后的树上重跑：5 行和 6 行的检查从 `check valid []` 变成 `check invalid ['Hawlucha 写了 n 个招式…']`，3 行的对照不变。`tests.test_read_team tests.test_team_text` 39 条全过（含预置队伍逐套 `test_every_preset_fills_its_four_slots`）。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 198 条。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)

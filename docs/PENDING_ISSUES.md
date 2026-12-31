@@ -86,7 +86,6 @@
 | 172 | 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，这一轮其余用例的汇总也没了（已知的诱因 #99 修了） | 工程 | — |
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
 | 193 | 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在 | 文档 | — |
-| 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
 | 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
 | 202 | 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 已在 PR #133 修复） | 工程 | — |
 | 204 | 320 宽的手机竖屏上，开局那句 "Choose a Pokémon to send out" 伸出窗口右缘 14 像素 | 工程 | —（网页客户端） |
@@ -1145,46 +1144,6 @@
   （两处都还在。）
 - 级别：P3（文档）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 198. 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个
-
-- 症状：队伍文本里一只宝可梦下面写了五个招式（Showdown 导出不会这样，自己粘贴、编辑时会），读进来只有前四个，没有任何提示；对战设置里的队伍检查答 `valid`、`issues` 为空；对局里这只宝可梦只有前四个招式。写六个也一样。少于四个是拦住的（"Hawlucha 没有读到 4 个招式（读到 3 个）…"）。
-- 位置：`data/teams.py:34–52` 的 `_team_regex` 只认四行招式（`Move1`–`Move4`）；`data/teams.py:259–276` 的 `_parse_set` 数读到几个，少于四个报 `TeamParseError`，多于四个不看；`ui/dialogs/team_preview.py:94` 的 `check_team` 只把读到的错误列出来。
-- 规则：—（接口）。
-- 影响：预置队伍 500 套的 3000 只都是四个招式，碰不到；自己写的队伍会带着少掉的招式进对局，而且检查不提醒。
-- 连带：没有。
-- 建议：`_parse_set` 数这一段里以 `- ` 开头的行，多于四个也报错；队伍检查就跟着拦住。
-- 验证：2026-12-11 在 `12817b3` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行。
-
-  这一段没有打对局，引擎不往标准输出打调试信息。前两行：多写的招式行没有读进来，检查照样说合法。第三行是对照：少于四个招式是拦住的。
-
-  ```python
-  from lib.read_team import list_preset_team_ids, preset_team_path
-  from ui.dialogs.team_preview import check_team
-  head = open(preset_team_path(list_preset_team_ids()[0]), encoding='utf-8').read()      # preset 1
-  lead = head.split('\n\n')[0]                                                           # the set of its lead
-  written = [line for line in lead.split('\n') if line.startswith('- ')]                  # the move lines it has
-  rest = [line for line in lead.split('\n') if not line.startswith('- ')]
-  out = []
-  for move_lines in (written + ['- Celebrate'], written + ['- Celebrate', '- Hold Hands'], written[:3]):
-      text = head.replace(lead, '\n'.join(rest + move_lines), 1)
-      checked = check_team(text)
-      out.append('%d move lines: built with %s, check %s %s' % (
-          len(move_lines), checked.sets[0][0].moves if checked.sets[0][0] else None, checked.status,
-          [issue.message for issue in checked.issues]))
-  print('\n'.join(out))
-  ```
-
-  打出的最后 3 行是：
-
-  ```
-  5 move lines: built with ['Acrobatics', 'High Jump Kick', 'Swords Dance', 'Substitute'], check valid []
-  6 move lines: built with ['Acrobatics', 'High Jump Kick', 'Swords Dance', 'Substitute'], check valid []
-  3 move lines: built with None, check invalid ['Hawlucha 没有读到 4 个招式（读到 3 个）: 引擎按 4 个招式槽运作，每只宝可梦都要写满']
-  ```
-
-- 级别：P3。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配队伍时见到（给一只宝可梦写了六个招式，被悄悄截成四个），回代码核对并照下面“验证”里的命令跑过，不在那一批的范围里，没有修。
 
 ### 201. `ai/arena.py`：一侧的玩家建不出来时，汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到
 
