@@ -38,6 +38,7 @@ from data.teams import parse_team_sheet, read_team_by_id
 from ai.smart_ai import knowledge as kn                     # noqa: E402
 import ai.smart_ai.brain as brain_mod                        # noqa: E402
 from ai.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
+from ai.smart_ai.evaluate import Evaluator                  # noqa: E402
 from ai.smart_ai.model import FoeMon, Memory                # noqa: E402
 from ai.smart_ai.sim import (Sandbox, SeqRandom, SimGame, by_pid, clone_env, clone_player,   # noqa: E402
                              link_traps, replay_turn, simulated_battle)
@@ -1187,3 +1188,133 @@ class TheWorldOfADecision(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TheRampageLockEnds(unittest.TestCase):
+    """The foe's rampage (Outrage and friends) is not a lock forever: the engine ends it after two or
+    three uses, and the model's list of usable moves follows (pending issue 15)."""
+
+    @staticmethod
+    def _foe(lock):
+        fp = FoeMon({'name': 'Garchomp', 'hp_perc': 1.0, 'alive': True,
+                     'moves': [{'name': 'Outrage', 'pp': 12}, {'name': 'Earthquake', 'pp': 10},
+                               {'name': 'Swords Dance', 'pp': 16}, {'name': 'Rest', 'pp': 8}]}, 0, Memory())
+        fp.lock = lock
+        return fp
+
+    def test_after_the_first_use_the_move_is_still_forced(self):
+        fp = self._foe(('Outrage', 1))
+        self.assertEqual([fp.moves[i]['move']['name'] for i in fp.usable_move_ids()], ['Outrage'])
+
+    def test_from_the_second_use_on_every_move_is_listed_again(self):
+        for uses in (2, 3):
+            with self.subTest(uses=uses):
+                fp = self._foe(('Outrage', uses))
+                self.assertEqual([fp.moves[i]['move']['name'] for i in fp.usable_move_ids()],
+                                 ['Outrage', 'Earthquake', 'Swords Dance', 'Rest'])
+
+
+class TheEntryFlagsFollowTheEngine(unittest.TestCase):
+    """``switch_on`` / ``activate`` of the foe model read like the engine's: ``switch_on`` only at the
+    first sighting after an entry (the turn after a mid-turn entry included), ``activate`` always spent
+    by the time a decision sees the mon (pending issue 67: both used to stay true turns too long)."""
+
+    @staticmethod
+    def _flags(mem, idx=0):
+        fp = FoeMon({'name': 'Eevee', 'hp_perc': 1.0, 'alive': True}, idx, mem)
+        return fp.fresh, fp.activate
+
+    def test_a_lead_on_the_first_round(self):
+        mem = Memory()
+        mem.track_pivot(0, 1)
+        self.assertEqual(self._flags(mem), (True, False))     # the engine: switch on, ability already fired
+
+    def test_the_same_lead_on_the_next_round(self):
+        mem = Memory()
+        mem.track_pivot(0, 1)
+        mem.track_pivot(0, 2)
+        self.assertEqual(self._flags(mem), (False, False))    # switch_on cleared at the turn's end
+
+    def test_a_mon_that_came_in_in_the_middle_of_a_turn(self):
+        mem = Memory()
+        mem.track_pivot(0, 2)
+        mem.track_pivot(1, 3)                                 # it entered during round two
+        self.assertEqual(self._flags(mem, 1), (True, False))  # the engine keeps switch_on one more turn
+        mem.track_pivot(1, 4)
+        self.assertEqual(self._flags(mem, 1), (False, False))
+
+
+class OutOfPPMeansStruggle(unittest.TestCase):
+    """A hand out of PP does not read as a pass: the engine makes it Struggle, and the replies the first
+    look enumerates say so (pending issue 70)."""
+
+    @staticmethod
+    def _tired():
+        return FoeMon({'name': 'Eevee', 'hp_perc': 1.0, 'alive': True,
+                       'moves': [{'name': 'Tackle', 'pp': 0}, {'name': 'Growl', 'pp': 0}]}, 0, Memory())
+
+    def test_no_usable_move_and_nothing_left_to_wait_for(self):
+        fp = self._tired()
+        self.assertEqual(fp.usable_move_ids(), [])
+        self.assertTrue(all(m['pp'] <= 0 for m in fp.moves))
+
+    def test_the_reply_is_struggle(self):
+        acts = SmartAI._foe_replies(self._tired())
+        self.assertEqual([kind for kind, _, _ in acts], ['move'])
+        self.assertEqual(acts[0][1]['name'], 'Struggle')
+
+    def test_struggle_does_not_shadow_moves_that_still_have_pp(self):
+        fp = FoeMon({'name': 'Eevee', 'hp_perc': 1.0, 'alive': True,
+                     'moves': [{'name': 'Tackle', 'pp': 3}]}, 0, Memory())
+        self.assertEqual([a[1]['name'] for a in SmartAI._foe_replies(fp)], ['Tackle'])
+
+
+class TheEstimatesSpendNothing(unittest.TestCase):
+    """The evaluator's damage asks the engine's query and spends nothing: one decision can read a mon's
+    gem twice, and the clone keeps its item (pending issue 68: ``calc_dmg`` used to eat it, and the
+    later reads of the same decision saw mons without their items)."""
+
+    @quiet
+    def test_a_gem_is_read_twice_and_stays(self):
+        mamo = _sheet('Mamoswine', 'Normal Gem', 'Thick Fat', '252 Atk', 'Adamant',
+                      ['Return', 'Body Slam', 'Ice Shard', 'Earthquake'])
+        game = _two_teams(mamo, FODDER)
+        with contextlib.redirect_stdout(io.StringIO()):
+            me, foe = game.g.players[0].get_pivot(), game.g.players[1].get_pivot()
+            ev = Evaluator()
+            slam = me.move_infos[1]
+            first = ev.damage(None, game.g.env, me, foe, slam)
+            self.assertGreater(first, 0)
+            self.assertEqual(me.item, 'Normal Gem')                       # the query spent nothing
+            self.assertEqual(ev.damage(None, game.g.env, me, foe, slam), first)   # and reads the same again
+
+
+class TheTrappedBenchIsNotListed(unittest.TestCase):
+    """The first look does not switch out a mon the engine would not let switch (pending issue 122: it
+    used to list a switch for a foe Magnet Pull held)."""
+
+    MAGNEZONE = _sheet('Magnezone', 'Leftovers', 'Magnet Pull', '252 HP', 'Sassy',
+                       ['Thunderbolt', 'Body Slam', 'Flash', 'Rest'])
+    # _sheet builds a team of six: the steel lead with its own bench
+    STEEL_PAIR = _sheet('Scizor', 'Leftovers', 'Technician', '252 Atk', 'Adamant',
+                        ['Bullet Punch', 'U-turn', 'Swords Dance', 'Roost'])
+
+    def _ctx(self, my_sheet):
+        game, smart, foe = BehaviourTests._battle(my_sheet, seed=1, foe_sheet=self.STEEL_PAIR)
+        _send_leads(game)
+        with contextlib.redirect_stdout(io.StringIO()), Sandbox() as box:
+            smart.ai.sandbox = box
+            obs = smart.get_state()
+            return smart.ai._new_context(side_of(smart), obs), smart
+
+    @quiet
+    def test_a_steel_foe_faced_by_magnet_pull_stays(self):
+        ctx, smart = self._ctx(self.MAGNEZONE)
+        self.assertEqual(smart.ai._foe_switch_candidates(ctx, ctx.foe[ctx.foe_pivot]), [])
+
+    @quiet
+    def test_without_the_trap_the_bench_is_listed(self):
+        karp = _sheet('Magikarp', 'Leftovers', 'Swift Swim', '252 HP', 'Adamant',
+                      ['Splash', 'Tackle', 'Flail', 'Bubble'])
+        ctx, smart = self._ctx(karp)
+        self.assertNotEqual(smart.ai._foe_switch_candidates(ctx, ctx.foe[ctx.foe_pivot]), [])

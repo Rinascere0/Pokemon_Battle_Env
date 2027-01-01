@@ -132,14 +132,13 @@ class FoeMon:
         self.bulk = memory.bulk.get(idx)
         self.offense = memory.offense.get(idx)
 
-        # engine "just switched in" flags: decide whether entry abilities may
-        # fire again and whether Fake Out still works for this foe
+        # engine "just switched in" flags: ``switch_on`` covers the entry turn -- and, after an entry
+        # in the middle of a turn, the turn after it, which is still this first sighting at a decision
+        # -- and clears at that turn's end; ``activate`` is spent by the switch-in itself, before any
+        # decision can see the mon (pending issue 67: both flags used to stay true turns too long)
         seen = memory.pivot_seen if memory.pivot_id == idx else 0
-        if seen >= 3 or (seen == 2 and not memory.pivot_is_lead):
-            self.activate = self.fresh = False
-        else:
-            self.fresh = True
-            self.activate = seen <= 1 and (seen == 0 or memory.pivot_is_lead)
+        self.fresh = seen == 1
+        self.activate = False
 
     def _model_speed(self, idx, memory, has_prior):
         """Pick the speed builds the simulations draw from.
@@ -186,8 +185,12 @@ class FoeMon:
         self.uncertain_speed = True
 
     def usable_move_ids(self):
-        """Moves the foe's active could choose this turn."""
-        if self.lock:
+        """Moves the foe's active could choose this turn.
+
+        A rampage (Outrage and friends) is locked only while it may still go on: after the second use
+        the engine ends it half the time, after the third surely (pending issue 15: the lock used to
+        look endless).  Past that point every move is listed again, the rampage itself included."""
+        if self.lock and self.lock[1] < 2:
             return [i for i, m in enumerate(self.moves) if m['move']['name'] == self.lock[0]]
         if self.charge:
             return [i for i, m in enumerate(self.moves) if m['move']['name'] == self.charge]
@@ -335,7 +338,6 @@ class Memory:
         self.foe_sw_streak = 0  # turns in a row the foe switched its active out
         self.pivot_id = None
         self.pivot_seen = 0
-        self.pivot_is_lead = False
         self.slept = 0        # decisions in a row, one to a round, at which the foe on the field was asleep
 
     def track_pivot(self, idx, round_no, asleep=False):
@@ -347,7 +349,6 @@ class Memory:
         if idx != self.pivot_id:
             self.pivot_id = idx
             self.pivot_seen = 1
-            self.pivot_is_lead = round_no in (0, 1)
             for table in (self.last_move, self.protect, self.charge, self.charge_round, self.off_field):
                 table.pop(idx, None)        # switching in clears them in the engine
             self.lock.pop(idx, None)

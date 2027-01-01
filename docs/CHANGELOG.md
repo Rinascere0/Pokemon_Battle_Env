@@ -8,6 +8,17 @@
 
 ## 2027-01-01
 
+### #208 — The strategy AI aligns with the engine (pending issues 15, 67, 68, 69, 70, 122)
+
+- **对方的乱击锁定按次数结束（原第 15 条）**：`FoeMon.usable_move_ids` 不再把 Outrage 一族的锁当成无期——用满两次后引擎本就以一半的概率收锁、三次必然收锁，模型从第二次起重新列出全部招式（乱击本身仍在其中，模拟里引擎自己续锁）；`Memory.pivot_is_lead` 随之无人再读，删掉。
+- **对方"刚上场"的两个标记照引擎的算（原第 67 条）**：`switch_on` 只在入场后第一次决策时为真（回合中换上来的那只，引擎把 `switch_on` 保持到下一回合末，也还是这一次首见）；`activate` 在任何决策看得见它之前就被入场本身消费掉，恒为假——原先首发第 2 回合仍带着 `fresh`、第 1 回合 `activate` 为真的两处不一致（条目实测的前两种情形）消失。
+- **估值改问不消耗的查询（原第 68 条）**：`Evaluator.damage` 从结算用的 `Utils.calc_dmg` 换到 `engine.queries.damage`（掷骰照旧钉在最高、不暴击，单次数值与原先逐一相同；零消耗，条目点名的"一般宝石被第一次估值吃掉、第二次估值看到没有宝石的宝可梦"消失——回归测试按条目的 Mamoswine 场景读两次并断言宝石还在）。这一处是声明的差异：同一决策里的后续估值数字不再因道具被吃而变小。
+- **模拟里的引擎异常可见（原第 69 条）**：`SmartAI._simulate` 与 `GeniusAI` 的对应处吞掉的异常，现在第一次完整打印栈、之后每 50 次提示一行（stderr），`engine_errors` 计数照旧——对手带 Moody 时整局兜底分数下棋不再无声。
+- **没 PP 读作挣扎而不是空过（原第 70 条）**：第一眼列举对方回招时，招式全部没 PP 就列出挣扎（照 Genius 的补法提进 Smart；`_foe_replies` 抽成方法），残局不再把我方所有动作评成同一个数。
+- **换不了的不列换人（原第 122 条）**：第一眼的 `_foe_switch_candidates` 与第二眼的 `_leaf_actions` 都问 `engine.legality.switch_limit`，磁力抓着、arena 抓着、锁在连续招式里、要硬直的一方不再在估值里换下去（PR #63 量过的 1,418 次会拒的换人从估值的动作表里消失）。声明的差异：被困一方的估值变化来自不再列出做不到的动作。
+- **验收：** `tests.test_smart_ai`+`tests.test_smart_ai_told` 89 条、`tests.test_genius_ai`+`tests.test_genius_styles` 全绿、`tests.test_arena` 91 条全绿；新增回归 11 条（锁的次数、两个入场标记、挣扎、宝石读两次、磁力下的第一眼与第二眼）；AI 的活局测试照旧全绿。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 15、67、68、69、70、122 条；第 116、117、173 条留给用户定夺（命中率计价是条目里写明留给用户的策略改动；价值头要先用实验量方案）。
+
 ### #205 — The tests leave nothing behind (pending issues 115, 133; 203 closed as already fixed)
 
 - **`tests.test_web_server` 不再留没关的文件和连接（原第 115 条）**：比对 `web/battle.js` 的那一行补上 `with open`；三条 `ResourceWarning` 的连接泄漏对到三处一次性的 `WsClient`（拍落没有鲨鱼服务器的、服务器停了之后的、没开联机模式的），各补一行 `client.drop()`。`-X tracemalloc -W always::ResourceWarning` 全模块两遍：**90/90 全绿、0 条 ResourceWarning**（改前 3 条）。

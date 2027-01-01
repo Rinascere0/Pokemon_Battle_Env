@@ -7,16 +7,19 @@ Units are "fractions of a Pokemon": a team starts at 6.0.  The value combines
 * a positional term: the damage exchange expected next turn between the mons
   on the field, plus how much either side could improve by switching.
 
-Damage numbers come from the engine's own ``Utils.calc_dmg`` run on scratch
-clones with the damage roll pinned, so static estimates agree with simulations.
-A per-decision memo (keyed by a signature of everything ``calc_dmg`` reads)
+Damage numbers come from the engine's own ``engine.queries.damage`` run on scratch
+clones, with the roll pinned at the top and no critical hit, so static estimates
+agree with simulations; the query spends nothing (pending issue 68: the settling
+``Utils.calc_dmg`` used to consume the clones' gems and berries, and later
+evaluations of the same decision read mons whose items were already gone).
+A per-decision memo (keyed by a signature of everything the query reads)
 keeps the thousands of evaluations cheap.
 """
 import weakref
 
 from data.rules.gen7 import CONFUSION_SELF_HIT
 
-from engine.queries import get_attr_fac, imm_ground
+from engine.queries import damage as ask_damage, get_attr_fac, imm_ground
 
 from ai.smart_ai.sim import FixedRandom, by_pid
 
@@ -127,19 +130,15 @@ class Evaluator:
 
     # ---------------------------------------------------------------- statics
     def damage(self, ctx, env, user, target, move):
-        """Damage of ``move`` before roll / crit (HP points); 0 if it can not hurt."""
+        """Damage of ``move`` before roll / crit (HP points); 0 if it can not hurt.  The roll is pinned
+        at the top and no critical hit is drawn -- the numbers the pinned ``calc_dmg`` used to give.
+        Nothing is spent: what the hit would use up stays on the mon (pending issue 68)."""
         key = (self._sid(user, env, target), self._sid(target, env, user), self._eid(env),
                self._mid(move))
         d = self.dmg_cache.get(key)
         if d is None:
-            # pin the engine's randomness for this call only (a simulation may be running)
-            sb = ctx.sandbox
-            running = sb.rng
-            sb.rng = self.fixed
-            try:
-                d = max(0, self.utils.calc_dmg(user, target, move, env, by_pid(ctx.me0, ctx.foe0), False))
-            finally:
-                sb.rng = running
+            asked = ask_damage(user, target, move, env, False)
+            d = max(0, asked.fixed if asked.fixed is not None else asked.roll(1, 1.0))
             self.dmg_cache[key] = d
         return d
 

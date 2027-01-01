@@ -26,6 +26,8 @@ import time
 
 from engine.ids import ActionType
 
+from engine.legality import switch_limit
+
 
 from data.keys import pkm_to_key
 
@@ -464,8 +466,10 @@ class GeniusAI(SmartAI):
             over = replay_turn(battle, {me.pid: mine, foe.pid: theirs}, pickers)
             return ev.state_value(ctx, env, me, foe, over), over, battle
         except Exception:
-            # an engine bug must not cost the decision: the first look still stands
+            # an engine bug must not cost the decision: the first look still stands, and the
+            # break is reported (pending issue 69: silence read as the AI playing badly)
             self.engine_errors += 1
+            self._report_engine_error()
             return fallback - NOOP_PENALTY, True, None
 
     def _lookahead(self, ctx, battle, base, sb, fallback, cell=None):
@@ -526,7 +530,9 @@ class GeniusAI(SmartAI):
         attacks.sort(key=lambda t: -t[0])
         out = [(mid, mv) for _, mid, mv in attacks[:LEAF_ATTACKS]]
         best, best_v = None, -9e9
-        if sum(pl.alive) > 1:
+        if sum(pl.alive) > 1 and switch_limit(p, env, target) is None:
+            # a seat trapped by Magnet Pull and friends can not submit a switch; the estimate
+            # does not list one either (pending issue 122: it used to switch the trapped away)
             for i, mon in enumerate(pl.pkms):
                 if pl.alive[i] and i != pl.pivot:
                     v = self._entry_score(ctx, env, seats, mon, target)

@@ -100,44 +100,6 @@
 - 影响：带逃出包带又会 U-turn、Volt Switch 的宝可梦，碰上后手用它打一番的对手。2026-12-01 的 500 套预置队伍里带逃出包带的有 3 套。
 - 验证：2026-12-02 在架构重构的分支 `refactor/emergency-exit-request` 上用探针看过（Crobat 带逃出包带用 U-turn，对面 Golisopod 带生命宝珠、血量刚好在一半之上，用追打）：战报是逃出包带、换人，接着又一次换人。架构重构阶段 2c 的变异检查里撤销这一处归属的那一项，在录下来的对局里没有可观察的效果。核实规则之前没有动。
 
-### 15. Smart AI 不按回合数判断对方的锁定何时结束
-
-- 症状：对方的 Outrage 结束后的那一回合，Smart AI 仍假设对方只能继续出 Outrage，直到对方实际用了别的招。
-- 位置：`ai/smart_ai/brain.py` 的 `SmartAI._track_move`，`mem.lock` 里的计数封顶在 3，但没有被用上；`ai/smart_ai/model.py` 的 `FoeMon.usable_move_ids`。
-- 影响：偶尔误判一回合。这是建模上的简化，不是崩溃。
-- 验证：读代码。
-
-### 67. AI 对"对方刚上场"的判断和引擎不一致
-
-- 症状：Smart AI 用 `fresh` 和 `activate` 两个标记估计对方场上的宝可梦是不是刚上场、入场特性会不会再触发，再把它们写进模拟用的引擎对象。实测三种情形都和引擎对不上：
-  - 第 1 回合，对方的首发：引擎里是 `switch_on=True`、`activate=False`（入场特性已经触发过了），AI 的模型是 `fresh=True`、`activate=True`。
-  - 第 2 回合，同一只首发：引擎里 `switch_on=False`，AI 还是 `fresh=True`。
-  - 第 3 回合，对方在第 2 回合中途换上来的那只：引擎里 `switch_on=False`，AI 是 `fresh=True`。
-- 位置：`ai/smart_ai/model.py`，`FoeMon._build` 的末尾按 `pivot_seen`、`pivot_is_lead` 算这两个标记，导出引擎对象时写成 `d['switch_on']` 和 `d['activate']`；`ai/smart_ai/evaluate.py` 的 `exchange` 按 `switch_on` 决定要不要把对方的 Fake Out 算进威胁。
-- 影响：前两种情形引擎是对的（第 66 条的对照），AI 在第 2 回合仍然提防对方首发的 Fake Out。第三种情形引擎是错的（第 66 条），AI 的判断反而符合规则，但它模拟用的是真实的引擎代码，所以模拟不出对方真实的 Fake Out 结果。`activate` 的差别目前没发现实际影响。只涉及带 Fake Out / First Impression 的对手，影响小。Genius AI 建立在 Smart AI 上，同样受影响。
-- 验证：Smart AI 对随机 AI，第 1、2 回合双方都用第一招，第 2 回合对方中途换人。每个决策点同时读引擎里对方场上宝可梦的 `switch_on`、`activate` 和 AI 模型里的 `fresh`、`activate`，就是上面三行。
-
-### 68. Smart AI 的估值函数会消耗克隆体上的道具
-
-- 症状：AI 每次决策会克隆一份对局用来估值。算伤害时用到一般宝石、属性减免树果这类"用一次就没了"的道具，引擎的 `calc_dmg` 会真的把克隆体上的道具吃掉。之后同一轮决策里再用这份克隆体估值，看到的都是没有道具的宝可梦。
-- 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`engine/utils.py` 的 `calc_dmg` 里一般宝石那一段直接用掉宝石（`use_item(self.log, user, env, players)`），减免树果是 `use_item(self.log, target, env, players, add_log=False)`。阶段 2h 起有了一个不消耗的问法：`engine/queries.py` 的 `damage` 只说出这一击会用掉什么（`spends`），用掉是 `Utils.calc_dmg` 做的；让策略 AI 改问它，决策会变，要单独比决策和评分。
-- 影响：对局里的真实宝可梦不受影响，偏差只在估值的数字上。带一般宝石的 Mamoswine：先算 Return（伤害 786），克隆体上的宝石就没了；接着算 Body Slam 是 504，带着宝石算应该是 655。同一个局面的静态估值，宝石被消耗之后是 0.281，宝石还在时是 0.332。
-- 验证：如上。真实的那只 Mamoswine 身上的宝石还在。
-
-### 69. 模拟里的引擎异常被吞掉，而且对局里不上报
-
-- 症状：Smart AI / Genius AI 在克隆体上模拟回合时引擎抛了异常，这一场模拟直接改用一个兜底分数，决策照常进行。异常不打印，也不进日志，只给 `engine_errors` 加一，而这个计数只有测试会断言它等于 0。对手带 Moody 这种每回合末必崩的特性时，AI 整局都在用兜底分数下棋，没有任何提示。
-- 位置：`ai/smart_ai/brain.py` 的 `_simulate`，`except Exception: self.engine_errors += 1`；`ai/genius_ai/brain.py` 里是同一种写法。
-- 影响：第 19–27 条这类崩溃在 AI 对局里会表现成"AI 莫名其妙下得差"，排查时看不到报错。
-- 验证：读代码。
-
-### 70. Smart AI 没有把挣扎算进对方的行动
-
-- 症状：对方场上的宝可梦所有招式都没有 PP 时，引擎会让它用 Struggle（第 36 条）。Smart AI 列举对方这一回合的行动时，找不到可用招式就记成"空过"，模拟里对方什么都不做，我方所有行动的评分都一样。Genius AI 在自己的 `_foe_actions` 里补上了 Struggle。
-- 位置：`ai/smart_ai/brain.py` 的 `_choose`，`if not foe_acts: foe_acts = [('pass', None, 1.0)]`；`ai/smart_ai/model.py` 的 `FoeMon.usable_move_ids` 只返回还有 PP 的招式。对照 `ai/genius_ai/brain.py` 的 `_foe_actions`。
-- 影响：残局里对方没 PP 时，`AI_LEVEL='smart'` 的 AI 会低估对方。Genius 是默认 AI，不受影响。
-- 验证：读代码。
-
 ### 76. 旧的 BetaPlayer 在约四成的随机对局里崩在自己的代码里
 
 - 症状：`AlphaPlayer` 对 `BetaPlayer`，随机预置队伍，两批共 1200 局。`BetaPlayer` 一侧有 463 局（38.6%，两批分别是 37.2% 和 40.0%）抛异常，对局中止。同一个 1200 局里 `AlphaPlayer` 一侧一次都没崩；另有 3 局因为有 AI 交出了非法动作被中止（旧 AI 被锁招时选了被屏蔽的招式，2026-11-30 已修复），1 局是引擎自己的异常。一局只记第一个异常，所以下表每种的比例都是下限。
@@ -193,17 +155,6 @@
 - 级别：P2。
 - 来源：PR #58（阶段 3，旧 AI 的评分改问引擎的查询）引入，事先声明的差异；第 116 条是它显现出来的原因。
 
-### 122. 先读 AI 的第二眼给换不了的一方可换人：被磁力抓着的宝可梦照样换下去
-
-- 症状：`GeniusPlayer` 的第二眼给每一方列下一回合的几个动作，其中有"换上后备里最合适的一只"，只要这一方还有后备。它不看在场的那一只此刻能不能换。真实座位交不出这个动作；模拟对局不经 `Battle` 的校验，流程照单全收，于是在这一眼里被磁力抓着的一方换走了。
-- 位置：`ai/genius_ai/brain.py` 的 `_leaf_actions`，`if sum(pl.alive) > 1:` 那一段只看后备里有没有人。换不了的原因在 `engine/legality.py` 的 `switch_limit`（对方的 Magnet Pull、Arena Trap，被困住，锁在连续招式里，要硬直一回合）。第一眼有一处相近的：`SmartAI._foe_switch_candidates` 只看 `partiallytrapped` 和 `cantescape` 两个易变状态，不看别的。
-- 影响：只影响估值，带 Magnet Pull 的（Magnezone 对钢系）和带 Arena Trap 的队伍里会见：先读 AI 把被困住的一方换人的可能算高了。2026-12-04 数过（PR #63 的探针，十局、种子 2026）：第二眼交进流程的动作里 1,418 次是 `Battle.step` 的校验会拒绝的换人（原因都是 Magnet Pull；528 次是 AI 自己这一方，890 次是对方），第一眼的 169,108 次里没有。
-- 连带：第 68 条（估值里道具被吃掉）也是模拟里的估值和真实座位做得不一样的地方。模拟工厂那一批让假设只来自观察和合法动作时一并处理。
-- 建议：叶子动作和第一眼的换人候选都问 `legal()`，换不了就不列。会改变决策，要声明、要重录基线。
-- 验证：PR #63 的证据目录里有探针脚本和它的输出（`sim_probe.py`，`refused` 一栏）；在仓库里复现，让 GeniusPlayer 对带 Magnezone 的队伍打一局、打开 `ai.debug`，第二眼的叶子动作（`leaves`）里被磁力抓着的一方的 `theirs` 或 `mine` 里有 `'switch'`。
-- 级别：P3。
-- 来源：PR #63（阶段 3，策略 AI 的模拟改在引擎的流程上）量代价时看到，原有行为，没有修。
-
 ### 123. 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍
 
 - 症状：`TurnFlow.clone()` 复制一局真实的对局照形状复制，很快；复制一个策略 AI 的假设对局要 151 微秒，模拟层自己复制同一个对局（`clone_env` 加两个 `clone_player`）只要 43 微秒。带第二眼的 Genius 一个决策要做 250–640 次复制。
@@ -248,7 +199,6 @@
 - 建议：上 TLS（或者只在可信的网络里开），另议。
 - 验证：读代码。
 - 进展（2026-12-10，重构阶段 4g，PR #89）：这一条原来有三样。打印没有了：客户端和服务器都不再打印带口令的帧（`tests/test_server.py`、`tests/test_server_session.py`、`tests/test_ui_lobby.py` 里有用例）。对局线程没有异常兜底那两样在 4c、4d、4e（PR #80、#82、#83）里没有了，线程版的对局已经删除。明文传输这一样留着。
-
 
 ### 80. 中止对局的采集汇总可能误报标签与动作轨迹不对齐
 
@@ -497,7 +447,6 @@
 - 验证：仓库外 `~/workspace/pbe_fx/evidence_fix/probes/eq_ids.py`、`eq_ids_suite.py` 把这条用例包起来，记下每次 `finish_turn` 收到的 `Env` 的地址。再撞见的时候拿它看该崩的那一局的地址是不是前面数过的。
 - 级别：P3。
 - 来源：待确认。用例是等价工具（阶段 2）带进来的。2026-12-05 修 #67 跑全量时见到的；那次改动没有碰等价工具和引擎，是不是它让进程里地址的分配变了才撞上的，没有查出来。
-
 
 ### 133. 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件
 
