@@ -1408,6 +1408,8 @@ class WebServer(object):
         self.game_host = game_host
         self.game_port = game_port
         self.project_root = os.path.normpath(project_root) if project_root else _project_root()
+        # where /api/replay/save writes (a test points this at a temporary directory: pending issue 133)
+        self.replays_dir = os.path.join(self.project_root, 'replays')
         self.max_pve = max_pve
         self.max_shark = max_shark
         self.port = None
@@ -1705,7 +1707,7 @@ class WebServer(object):
         if not valid_snapshots(snapshots):
             handler._fail(400, 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).')
             return
-        out_dir = os.path.join(self.project_root, 'replays')
+        out_dir = self.replays_dir
         os.makedirs(out_dir, exist_ok=True)
         name = datetime.now().strftime('battle_%Y%m%d_%H%M%S_%f') + replay.SAVE_SUFFIX   # as the desktop client
         path = os.path.join(out_dir, name)

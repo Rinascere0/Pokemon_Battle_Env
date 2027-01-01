@@ -843,16 +843,6 @@
 - 级别：P3（不影响主干单元测试、CI 或实际对局）。
 - 来源：PR #125（`831ac10`）引入 v2 `beat['cues']`；PR #133 已关闭其中 `tests/test_session.py` 的单元测试失败部分。
 
-### 203. `--group desktop web lib tools` 四组合跑时 `tests.test_web_server` 的 `tearDownModule` 偶发 `IndexError: pop from empty list`
-
-- 症状：`python tools/run_tests.py --group desktop web lib tools` 一条进程合跑四个分组时，`tests.test_web_server` 收尾的 `_SILENCE.__exit__`（`contextlib.redirect_stdout`）偶发 `_old_targets.pop()` 空列表 `IndexError`，整轮记为 1 error；该模块单跑（89/89）与 `--group desktop web` 两组合跑（706/706）均绿。全套 8 组的 CI 顺序下也未复现。
-- 复现：master `fcc019e` 与 6c 分支上同命令均可复现（2026-12-15，本机高负载时段三次中两次；低负载单跑不复现），与重构阶段 6c 的搬动无关（对照树为合入 6c 之前的 `168e30d`）。
-- 猜测：desktop 组末尾的 Qt/对局线程与 web 组的 stdout 静默记账存在时序交互；未追根因。
-- 建议：下次动 `tools/run_tests.py` 或 `tests/test_web_server.py` 的夹具时排查；`run_tests` 的错误已把该 error 与真实失败分开计数，不挡门禁判读。
-- 级别：P3（不影响单组、CI 与实际对局）。
-- 来源：2026-12-15 重构阶段 6c 的分组验证发现（PR #158）。
-
-
 ### 204. 320 宽的手机竖屏上，开局那句 "Choose a Pokémon to send out" 伸出窗口右缘 14 像素
 
 - 症状：320 宽（iPhone 一类小机竖屏）开局、问首发的那一步，工具栏第二行的提示写全句 "Choose a Pokémon to send out"，右缘出窗 14 像素（窗口里横向滚 14；窗口的滚动宽度 334 对 320）。提示一旦换成短的（"Choose a move or switch"）就不再超。这是原版自己的排法（`client.css`，本轮未动），开着主题同样（主题在手机上只添颜色）。
