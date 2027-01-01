@@ -3,7 +3,7 @@ import time
 from threading import Thread
 import redis
 
-from PyQt5.QtNetwork import QTcpServer, QTcpSocket, QAbstractSocket
+from PyQt5.QtNetwork import QTcpServer, QTcpSocket
 from PyQt5.QtCore import pyqtSignal, QObject, Qt, QTimer
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -23,6 +23,10 @@ ASKS = (Signal.Move, Signal.Switch, Signal.Switch_in_turn)      # what a seat is
 class ServerSignals(QObject):
     new_message = pyqtSignal(str)
     status_updated = pyqtSignal(str)
+
+
+# how long a disconnected seat is waited for before its game moves on (seconds)
+RECONNECT_SECONDS = 120
 
 
 class Server(QTcpServer):
@@ -165,7 +169,6 @@ class Server(QTcpServer):
         user_key = f"user:{user_id}"
 
         user_data = self.redis_client.hgetall(user_key)
-        print(f'[Redis]Find{user_data}')
         if user_data:
             print(f'[Redis]Find user: {user_id}')
             return user_data['pwd']
@@ -265,15 +268,20 @@ class Server(QTcpServer):
             # raise KeyError in the thread for every client that left after its battle.)
             del(self.game_players[client_key])
             return
-        # wait for the client to come back if the battle is on
+        # wait for the client to come back if the battle is on: a line when the wait begins and
+        # one when it ends in the seat gone (pending issue 168: a line a second was 120 lines a
+        # seat, over half of one acceptance log)
         if game.get_status() == START:
-            print(client_info['status'])
-            for _ in range(120):
+            print(client_key, 'disconnected: waiting', RECONNECT_SECONDS, 's for reconnect')
+            came_back = False
+            for _ in range(RECONNECT_SECONDS):
                 info = self.game_players.get(client_key)
                 if info is None or info['status'] != DISCONNECT:
-                    break                      # back again, or the server being stopped (flush_server) cleared the seats
+                    came_back = True           # back again, or the server being stopped (flush_server) cleared the seats
+                    break
                 time.sleep(1)
-                print(client_key,' wait reconnect')
+            if not came_back:
+                print(client_key, 'did not come back')
 
         # if client status DISCONNECT, delete client
         if self.game_players.get(client_key, {'status': READY})['status'] == DISCONNECT:
@@ -427,7 +435,7 @@ class Server(QTcpServer):
             self.last_team_wire.pop(client_key, None)
         if client_key and client_key in self.online_users:
             self.online_users.remove(client_key)
-        self.signals.status_updated.emit(f"Client Disconnectd: {socket.peerAddress().toString()}:{socket.peerPort()}")
+        self.signals.status_updated.emit(f"Client Disconnected: {socket.peerAddress().toString()}:{socket.peerPort()}")
         if socket in self.clients:         # the server being stopped (flush_server) empties the list while sockets are still open
             self.clients.remove(socket)
         self._reading.pop(socket, None)

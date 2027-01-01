@@ -844,6 +844,17 @@ class OnTheSecondProtocol(OnTheServer):
             self.lines.append(self.client('Satoshi', password=SECRET))
         self.assertIn('Satoshi', printed.getvalue())
         self.assertNotIn(SECRET, printed.getvalue())
+        # logging in again -- the first seat gone, so this is a login and not a reconnect -- reads
+        # the account back out of Redis: neither the stored password (its hash) nor the field
+        # that names it is printed either (pending issue 169)
+        self.lines[0].sock.close()
+        self.settle(lambda: not self.server.game_players, what='the seat of the client was not given up')
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.lines.append(self.client('Satoshi', password=SECRET))
+        self.assertIn('Satoshi', printed.getvalue())
+        self.assertNotIn(SECRET, printed.getvalue())
+        self.assertNotIn('pwd', printed.getvalue())
 
     # ---------------------------------------------------------------- what a client writes
     def test_an_answer_to_a_request_the_seat_is_not_asked_for_is_dropped(self):
