@@ -8,6 +8,12 @@
 
 ## 2027-01-01
 
+### #209 — The merged rounds' bookkeeping restored (docs only)
+
+- **恢复五个丢失的更新日志小节**：#200（对战窗口六处显示修复）、#201（联机的三个边缘）、#202（换人校验一处答案与五招式报错）、#203（信息契约最后两条裁定）、#204（工程轮）的代码都已并入（各自的 squash），小节却在 squash 次序里丢了——按合并次序补回。
+- **删掉 19 条已修条目**：上述五个 PR 与 #205 点名删除的条目，其代码改动都在 master 上核对过（`_sprite_file` 的形态退回、`icon_key`、`may_send_in`、`written` 计数、`_tell_mine`/`+frisk`/`burnitem`、`WebServer.replays_dir` 与大厅夹具的扫走、`net/server.py` 的收尾与落账、`client.css` 的窄窗换行等），条目现在才真正从 [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 下去掉。清单从 54 条减到 35 条。
+- **验收：** `tools/check_docs.py` 0 断链；纯文档改动，无代码。
+
 ### #208 — The strategy AI aligns with the engine (pending issues 15, 67, 68, 69, 70, 122)
 
 - **对方的乱击锁定按次数结束（原第 15 条）**：`FoeMon.usable_move_ids` 不再把 Outrage 一族的锁当成无期——用满两次后引擎本就以一半的概率收锁、三次必然收锁，模型从第二次起重新列出全部招式（乱击本身仍在其中，模拟里引擎自己续锁）；`Memory.pivot_is_lead` 随之无人再读，删掉。
@@ -41,7 +47,51 @@
 (The training env stops when the engine stops (pending issue 113); the evaluator's marks leave the engine's objects (123, progressed))
 (The tests leave nothing behind (pending issues 115, 133; 203 already fixed))
 
+### #203 — The information contract closes its last two open rulings (pending issues 139, 136)
+
+- **Frisk 与 Incinerate 说出它们做了什么（原第 139 条）**：`Told` 的账本收下 `+frisk`（目标身上的道具被看出，记 (True, 名字)）与 `burnitem`（持有者的道具被烧掉，记 (False, 名字)）；`engine/rules/ability_entry.py` 的 Frisk、`engine/rules/moves_settle.py` 的 Incinerate 改发这两个事件。被 Magician / Pickpocket 拿走道具的一方在观察里不再是"未知"（第 139 条 (3) 复核为已修）。账本随对局复制，投影从它数出公开的道具知识；条目里点名的三个测试模块各添了用例。
+- **我方随机定下的量按投影藏起（原第 136 条）**：`engine/project.py` 新增 `_tell_mine`，按条目自己的建议只藏随机定下的那几样——我方睡眠剩的回合给 0、混乱/缠住的计数和替身血量给 1/0 的标志、还没公告的畏缩不给；定长的状态照真值。策略 AI 的模拟世界经 `side_of` 照旧拿引擎的整份己方。144 局规则语料在合并树上重录（此前预期的树没有 R10 与英文战报），逐局首处差异全部归因于 `my_team` 改写，0 未解释。
+- **验收：** `tests.test_engine_project`、`tests.test_information_boundary`、`tests.test_rl_encode`、`tests.test_rules_corpus` 全绿。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 139、136 条；[`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) 补我方一节。
+
+### #204 — The engineering round: tests collected once, no warnings, no stray draws, the arena's edges (pending issues 140, 160, 102, 75, 79, 201)
+
+- **用例只收集一次（原第 140 条）**：`tests/test_ci_tools.py` 新增收集唯一性用例——整棵树一次发现，用例 id 无重复、总数 2000+。
+- **大厅夹具不再重复收集（原第 160 条）**：`tests/test_ui_lobby.py` 复用 `tests.test_ui_setup` 的装载用例（`setup_tests.LocalBattleTests.once_teams_are_loaded`），不再自己抄一份。
+- **`is` 误用（原第 102 条）**：`engine/queries.py` 的 `user.status is 'brn'` 改为 `==`（CPython 的驻留让它碰巧能跑，语义上必须是相等）。
+- **构造期不再抽全局随机数（原第 75 条）**：`SmartAI` 的默认种子、genius 的性格、net 的模型、search 的种子都改走私有发生器（`session/game.py` 的 `genius_style`/`net_model`/`search_player`/`build_ai` 增加 `rng=None`；`ai/smart_ai/brain.py` 存 `self.rng`）；竞技场与联赛显式传种子的路径不变。随新序列挪了两处钉值（`tests/test_smart_ai.py` 的边界 `>= 20`、`tests/test_replay.py` 的 12 局状态数 2084 → 2428）。
+- **竞技场的边缘（原第 79、201 条）**：`ai/arena.py --game-seed` 的汇总说清建了什么（1 对队伍、单边）；`play_one` 的 setup 错误结果带上汇总要读的键（`aborted_by`/`crashed_pid`/`names`），建不出来的座位不再让汇总 KeyError，还把它想列的 setup 错误行藏住。
+- **验收：** ai / tools / neural 三组门禁全绿（`tests.test_ci_tools`、`tests.test_ui_lobby`、`tests.test_arena`、`tests.test_replay`、`tests.test_session` 在内）。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 140、160、102、75、79、201 条。
+
+### #201 — The online seats keep what they said across the edges (pending issues 154, 167, 170)
+
+- **认输停住的服务器不再 KeyError（原第 154 条）**：会话在一场刚认输的对局上收尾时，读取座位名字的窗口放宽到落账之后（`net/server.py`）。
+- **对局刚结束时断开的客户端不丢第二座位的战绩（原第 167 条）**：两个座位的名字保活到 Redis 落账之后（`net/server.py` 的收尾序列）。
+- **报出对局之前的重赛不再被丢（原第 170 条）**：页面回到刚结束的对局、网关还没说出这是哪一局时点的重赛记下来，报出时补发（`app/web_server.py` 的 `_rematch_kept`）。
+- **验收：** `tests.test_server_session`、`tests.test_web_server` 全绿。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 154、167、170 条。
+
 ### #186 — Docs accuracy sweep (pending issues 77, 78, 119, 131, 135, 147, 156, 193)
+
+### #202 — What the seat may do is what the masks always said, and the sheet says so too (pending issues 111, 198)
+
+- **换人校验只有一处答案（原第 111 条）**：座位校验与训练环境掩码不一致的两处收拢到 `engine/legality.py` 的 `may_send_in`——倒下的位换不了、场上的那位不能再选；会话的校验照它说（`engine/actions.py`）。
+- **写了五个招式的队伍不再悄悄过关（原第 198 条）**：`data/teams.py` 的解析数 `- ` 行，超过四个招式明确报错（引擎按四个招式槽运作，多余的在打的时候用不上）；`read_set` 的九个正则补上 `r` 前缀。
+- **验收：** `tests.test_engine_actions`、`tests.test_read_team`、`tests.test_team_text` 全绿。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 111、198 条。
+
+### #200 — The battle window round: six display fixes across desktop and web (pending issues 146, 204, 99, 100, 142, 153, 118, 155; 152 and 141 closed as already fixed)
+
+- **窄窗的提示放得下（原第 146、204 条）**：320 CSS px 的手机窗里，出招提示与开局提示按可用宽度换行缩排（`web/client.css`），最后一个字母不再伸出右缘。
+- **九个名字取得到自己的小头像（原第 99 条）**：图标键名清洗进 `data/keys.py` 的 `icon_key`（点、撇号、冒号、百分号去掉，é 拼作 e）。
+- **没有自己的图的形态退回物种的图（原第 100、142 条）**：`ui/battle_window.py` 的 `_sprite_file` 对带 `-` 的名字退回前一段（Gastrodon-East 退回 Gastrodon），场地图同一条路。
+- **被打断的倒下补间把欠着的清场补上（原第 153 条）**：一拍中途换页/关窗时，倒下的 HP 条在其结束时清掉（`ui/battle_window.py` 记着欠账），场上不再留 `0.0%`。
+- **一方输了、End 未到时不提前放开 Replay/Rematch（原第 118 条）**：`_battle_over` 的门。
+- **第一条消息之前窗口说它在等什么（原第 155 条）**："Waiting for a match…" 进 `ui/format.py` 的措辞表，桌面与页面同源。
+- **复核关条目（原第 152、141 条）**：开动画时的当场更新与换人位的样式在 master 上已修，不改代码，条目关闭。
+- **验收：** desktop 与 web 两组门禁全绿；`check_docs` 0 断链。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 146、204、99、100、142、153、118、155 条，复核关闭第 152、141 条。
 
 一轮 L0 纯文档清理，把八条"文档"类待修条目一次修掉，没有代码改动；`tools/check_docs.py` 全绿（34 个 Markdown 文件、869 条相对链接）。
 
