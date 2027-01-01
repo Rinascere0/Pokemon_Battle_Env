@@ -113,11 +113,13 @@ Smart 对阵 Genius 仍主要收集 **Smart 自己访问的状态**，不是学�
 
 ## 5. 审计证据与本轮交付
 
-- [机器可读审计记录](../../../pokemon_experiments/20261130_independent_review/audit.json)
-- [30000 局原状态文件（已失真）](../../../pokemon_experiments/20261130_teacher30000/status.json)
-- [联盟试点汇总](../../../pokemon_experiments/20261130_league_pilot/summary.json)
-- [联盟判定与训练脚本](../../../pokemon_experiments/20261130_league_pilot/run_stage.py)
-- [c3 在 10000 局上的汇总](../../../pokemon_experiments/20261130_c3_10000/summary.json)
+（这五个文件在本机的实验目录里，仓库之外；换一台机器它们不在。原为五个相对链接，2027-01-01 改成路径。）
+
+- 机器可读审计记录：`~/workspace/pokemon_experiments/20261130_independent_review/audit.json`（仓库之外，本机的实验目录）
+- 30000 局原状态文件（已失真）：`~/workspace/pokemon_experiments/20261130_teacher30000/status.json`（仓库之外）
+- 联盟试点汇总：`~/workspace/pokemon_experiments/20261130_league_pilot/summary.json`（仓库之外）
+- 联盟判定与训练脚本：`~/workspace/pokemon_experiments/20261130_league_pilot/run_stage.py`（仓库之外）
+- c3 在 10000 局上的汇总：`~/workspace/pokemon_experiments/20261130_c3_10000/summary.json`（仓库之外）
 
 原审计阶段只新增审计和方案，未修改实验原件；审计结论来自只读复算。随后获批的恢复工作见下节。
 
