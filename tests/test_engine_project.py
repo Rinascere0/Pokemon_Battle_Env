@@ -200,8 +200,11 @@ class TheLedger(unittest.TestCase):
         self.assertEqual(items(((0, 0), 'trick', (1, 2)), ((1, 2), 'obtain', None, 'Choice Scarf')),
                          {(1, 2): (True, 'Choice Scarf')})          # it got the other one: told after
         # an event that makes no text announces nothing, though it carries the item's name
-        for event in ('identify', 'burn_item', 'use item', 'fling'):
+        for event in ('use item', 'fling'):
             self.assertEqual(items(((0, 0), event, (1, 2), 'Leftovers')), {}, event)
+        # Frisk tells what it saw of the one it frisked; Incinerate tells what burned (pending issue 139)
+        self.assertEqual(items(((0, 0), '+frisk', (1, 2), 'Leftovers')), {(1, 2): (True, 'Leftovers')})
+        self.assertEqual(items(((1, 2), 'burnitem', None, 'Sitrus Berry')), {(1, 2): (False, 'Sitrus Berry')})
 
     def test_a_flinch_from_its_announcement_and_a_counted_status_from_its(self):
         told = _told((1, 'flinch'), (1, '++taunt'), (1, 'confusion'), (1, 'laserfocus'), before=1)
@@ -320,14 +323,14 @@ class WhatASeatIsTold(unittest.TestCase):
         flow, me, foe = self._in({'user': {'status': 'slp', 'status_turn': 1}, 'foe': {'status': 'slp', 'status_turn': 2}})
         self.assertEqual(observe.observe(flow.game, 0)['foe_team']['pkms'][0]['status_turn'], 2)   # the truth says two
         self.assertEqual((self._foe(flow, 'status'), self._foe(flow, 'status_turn')), ('slp', 0))
-        own = project.project(flow.game, 1)['my_team']['pkms'][0]            # a seat knows its own sleep
-        self.assertEqual((own['status'], own['status_turn']), ('slp', 2))
+        own = project.project(flow.game, 1)['my_team']['pkms'][0]      # its own sleep was drawn in the dark too (136)
+        self.assertEqual((own['status'], own['status_turn']), ('slp', 0))
         for status, turns in (('tox', 4), ('brn', 1), ('par', 1), ('frz', 1)):
             flow = query_tests._arranged({'foe': {'status': status, 'status_turn': turns}})
             self.assertEqual((self._foe(flow, 'status'), self._foe(flow, 'status_turn')), (status, turns), status)
 
     @quiet
-    def test_what_is_drawn_or_never_counted_down_is_a_flag_and_the_own_side_whole(self):
+    def test_what_is_drawn_or_never_counted_down_is_a_flag_and_the_own_side_s_drawn_ones_too(self):
         hidden = {'confusion': 3, 'partiallytrapped': 4, 'substitute': 61.5, 'leechseed': 1, 'curse': 10000,
                   'magnetrise': 5, 'embargo': 3}
         flow, me, foe = self._in({'foe': {'vstatus': dict(hidden)}, 'user': {'vstatus': {'confusion': 3, 'substitute': 5.5}}})
@@ -336,10 +339,10 @@ class WhatASeatIsTold(unittest.TestCase):
             self.assertEqual(truth[name], value, name)                       # the truth gives the counts
             self.assertEqual(self._foe(flow, 'vstatus')[name], 1, name)       # the seat gets a flag
         self.assertEqual(self._foe(flow, 'vstatus')['taunt'], 0)
-        own = project.project(flow.game, 1)['my_team']['pkms'][0]['vstatus']  # its own side keeps its counts
-        self.assertEqual((own['confusion'], own['substitute'], own['embargo']), (3, 61.5, 3))
+        own = project.project(flow.game, 1)['my_team']['pkms'][0]['vstatus']  # its own drawn counts are flags too (136)
+        self.assertEqual((own['confusion'], own['substitute'], own['embargo']), (1, 1, 3))
         other = project.project(flow.game, 0)['my_team']['pkms'][0]['vstatus']
-        self.assertEqual((other['confusion'], other['substitute']), (3, 5.5))
+        self.assertEqual((other['confusion'], other['substitute']), (1, 1))
         self.assertEqual(project.project(flow.game, 1)['foe_team']['pkms'][0]['vstatus']['confusion'], 1)
 
     def test_a_flinch_from_its_announcement_on(self):
@@ -447,8 +450,8 @@ class WhatASeatIsTold(unittest.TestCase):
                                  ((((0, 0), 'knockoff', (1, 0), 'Choice Band'),), None),
                                  ((((1, 0), 'balloon'), ((1, 0), '-balloon')), None),
                                  ((((0, 0), 'trick', (1, 0)),), None),
-                                 ((((1, 0), 'identify', None, 'Choice Band'), ((1, 0), 'burn_item', None, 'Choice Band')),
-                                  'unrevealed')):                     # no text: no announcement
+                                 ((((0, 0), '+frisk', (1, 0), 'Choice Band'),), 'Choice Band'),
+                                 ((((1, 0), 'burnitem', None, 'Choice Band'),), None)):
             flow.log.announced = _told(*events)
             self.assertEqual(self._foe(flow, 'item'), expected, events)
         flow.log.announced = _told(((0, 0), 'rockyhelmet', (1, 2)))
