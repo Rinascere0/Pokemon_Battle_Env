@@ -4,7 +4,8 @@
 other side.  ``project(game, pid)`` is that answer under the contract (``docs/INFORMATION_CONTRACT.md``,
 section 5): of the other side and of the field, only what the announcements, the visible effects and the public
 history determine.  It is ``observe``'s dictionary with some of its values written otherwise -- the same keys, in
-the same order, nothing added and nothing taken out -- and the seat's own side is told whole, as before.
+the same order, nothing added and nothing taken out.  Of the seat's own side, the lengths drawn in the dark are
+hidden too (pending issue 136); the rest is told whole, as before.
 
 Of a Pokemon of the other side:
 
@@ -21,6 +22,10 @@ Of a Pokemon of the other side:
   ``knockoff``, ``leftovers``, ...: ``Told.note``); ``None`` once an event said it is gone.
 * Under an Illusion: the type, the gender and the weight of the Pokemon it shows itself as.
 * ``moves``: ``pp`` never below 0.
+
+Of a Pokemon of the seat's own side (the same hiding, what its sleeper cannot count): ``status_turn`` asleep, 0;
+``vstatus`` a flag where the count is drawn or the engine's own arithmetic and a flinch from its announcement;
+everything else -- items, ability, moves, weight, forms, the counted statuses of ``LEFT`` -- the truth.
 
 Of the field: what is left of a weather, a terrain or a screen of the other side is told as at most five less
 the rounds since it was announced, until five rounds are over -- whether the item that makes it last eight was
@@ -264,13 +269,34 @@ def _tell_field(field, told, pid):
         field['slotcond'][1 - pid]['Wish'] = {'turn': wish['turn']}   # what it will heal is the other side's to know
 
 
+def _tell_mine(info, pkm, key, told):
+    """Rewrite in ``info`` (``observe.own_mon`` of ``pkm``) what the contract hides of the seat's own side too
+    (pending issue 136): the lengths drawn in the dark, symmetric with what the other side is told.  The sleep
+    was drawn a length its sleeper never saw; a confusion, a trap and the blood of a substitute are counted
+    where the seat cannot count; a flinch is told from its announcement, not from the hit that wrote it.  What
+    is fixed and countable -- a taunt, an encore, the short move-internal volatiles of ``LEFT`` -- stays the
+    truth, and so does everything else of the seat's own side: its items, its ability, its moves, its forms."""
+    if pkm.status == 'slp':
+        info['status_turn'] = 0
+    now = 0 if told is None else told.rounds
+    for name, value in info['vstatus'].items():
+        if not value:
+            continue
+        if name == 'flinch':
+            info['vstatus'][name] = int(told is not None and told.flinched.get(key) == now)
+        elif name not in LEFT:
+            info['vstatus'][name] = 1
+
+
 def project(game, pid):
     """What seat ``pid`` is told of the battle ``game`` holds: ``observe(game, pid)`` under the information
     contract (the module's).  ``game`` is what holds a battle together, as for ``observe``: ``players``, ``env``,
     ``Round`` and the ``log`` -- whose ``announced`` is the ledger, when it keeps one."""
     seen = observe(game, pid)
     told = getattr(game.log, 'announced', None)
-    foe = game.players[1 - pid]
+    player, foe = game.players[pid], game.players[1 - pid]
+    for place, (info, pkm) in enumerate(zip(seen['my_team']['pkms'], player.pkms)):
+        _tell_mine(info, pkm, (player.pid, place), told)
     for place, (info, pkm) in enumerate(zip(seen['foe_team']['pkms'], foe.pkms)):
         _tell_mon(info, pkm, (foe.pid, place), foe, told)
     _tell_field(seen['env'], told, pid)

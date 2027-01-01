@@ -95,6 +95,7 @@ STATUSES = _table(
            read_by=('engine/mon.py:add_status', 'engine/mon.py:_sleep_blocked',
                     'engine/rules/ability_status.py:block_sleep',
                     'engine/rules/status_settle.py:apply_nightmare', 'engine/project.py:_tell_mon',
+                    'engine/project.py:_tell_mine',
                     'engine/rules/field_settle.py:the_electric_terrain_before_status',
                     'engine/rules/moves_settle.py:uproar_after_attack',
                     'engine/rules/moves_settle.py:snore_gate',

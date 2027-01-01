@@ -665,23 +665,34 @@ class Mapping(unittest.TestCase):
         self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE], the_ids[2]), (1.0, 1.0, t.items['Choice Band']))
 
     @quiet
-    def test_the_own_side_is_encoded_as_it_always_was(self):
-        """Over whole battles, mine as told against mine by the truth: the same features, number for number."""
+    def test_the_own_side_differs_from_the_truth_only_in_what_is_drawn(self):
+        """Over whole battles, mine as told against mine by the truth: the same features except what the contract
+        hides of the seat's own side too (pending issue 136) -- the sleeper's turns and the drawn counts, told as
+        flags and zeros."""
         encoder = Encoder()
         rng, env = random.Random(12), BattleEnv([EnvPlayer(), EnvPlayer()])
-        points = 0
+        points = differing = 0
+        drawn = {TURNS} | set(VSTATUS_AT + i for i in range(len(VSTATUS)))
         for told, truth, memory in _told_and_truth(env, rng, games=6):
             x, ids = encoder.encode(told, memory)
             back = dict(told, my_team=truth['my_team'], foe_team=told['foe_team'])
             y, ids_y = encoder.encode(back, memory)
-            self.assertEqual(x[:6 * MON_FEATS].tolist(), y[:6 * MON_FEATS].tolist())
-            self.assertEqual(ids[:6 * 7].tolist(), ids_y[:6 * 7].tolist())
-            points += 1
+            self.assertEqual(ids[:6 * 7].tolist(), ids_y[:6 * 7].tolist())   # no ids on my side are hidden
+            for k in range(6):
+                block_told, block_truth = x[k * MON_FEATS:(k + 1) * MON_FEATS], y[k * MON_FEATS:(k + 1) * MON_FEATS]
+                for at in range(MON_FEATS):
+                    if block_told[at] != block_truth[at]:
+                        self.assertIn(at, drawn, (k, at, block_told[at], block_truth[at]))
+                        differing += 1
+                points += 1
         self.assertGreater(points, 800)
+        self.assertGreater(differing, 0)
 
     def test_by_hand_the_own_side_is_encoded_as_it_always_was(self):
-        """Mine is told whole, so nothing is filled on my side: my counts are the count, my sleeper's turns are its
-        turns, my substitute is its blood over the quarter of my maximum HP (the formulas of before the mapping)."""
+        """The encoder maps what it is given, mine included, and nothing is filled on my side: the count it is
+        given is the count it feeds, the sleeper's turns are its turns, the substitute is its blood over the
+        quarter of my maximum HP (the formulas of before the mapping).  What the projection hands my side since
+        pending issue 136 (flags, a sleeper's 0) maps through the same table: the flag test below."""
         encoder = Encoder()
         env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset([1, 2], seed=3)
         env.step({0: 2, 1: 0})                                   # the leads
