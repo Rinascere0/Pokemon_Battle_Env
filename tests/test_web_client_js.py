@@ -2621,6 +2621,22 @@ PBE.config = {power_stones: {mega: ['abomasite', 'electrium_z'], z: ['electrium_
         self.assertIn("this._hp_relaid();", relayout)                # a track made another width by a layout
         self.assertNotIn('_stop_hp_anim', relayout)
 
+    def test_a_faint_bar_cut_short_keeps_the_clear_it_owed(self):
+        """A faint HP tween cut short by the next cue used to leave the side stuck at the flushed
+        ``0.0%``: the tween died without its finish, and the clear never came (pending issue 153).
+        Now the tween carries its clear (``_ko_clear``): cut at its end -- the bar visually empty --
+        the clear happens at once; cut midway it stays owed (``_my_ko_pending``) and the next look
+        at a zero target pays it.  The desktop window's copy of the same logic has its own tests
+        (tests/test_ui_client.py, KoBarOwedClearTests)."""
+        got = _run({}, _KO_BODY, _read('battle.js') + _KO_PAGE)
+        self.assertEqual(got, {
+            # cut at the tween's end (1e-8): the flush writes its "0.0%" and the clear it owed runs after
+            'atEnd': {'done': 1, 'pending': False, 'disp': 1e-8, 'label': ''},
+            'midway': {'done': 0, 'pending': True, 'disp': 0.3, 'label': 'kept'},   # no flush: the label is not touched
+            'plainCut': {'done': 0, 'pending': False, 'disp': 0.3, 'label': 'kept'},  # no clear to carry
+            'paid': {'done': 1, 'pending': False},     # the owed clear is paid by the next look at a zero target
+        })
+
     def test_where_the_server_says_nothing_of_stones_no_stone_is_shown(self):
         """A page served by a server that tells nothing of stones (no ``power_stones`` in the config) shows the marks,
         whatever is held."""
@@ -2710,6 +2726,49 @@ process.stdout.write(JSON.stringify({
   unsaid: [width('', 1), width('0', 1), width('wide', 1), width('81', 1, 212, false)],
   said: [width('81', 1, 212), width('81', 0.25, 212), width('89', 1, 236), width('120', 1, 100), width('61', 1, 150)],
   relaid: [relaid('Tyranitar|100', false), relaid(null, false), relaid('Tyranitar|100', true)]
+}));
+"""
+
+# the HP bar of a faint cut short (pending issue 153): of the tween's ``value`` and whether it
+# carries a clear (``owes``), what a cut with ``flush`` does -- the finish run, whether the clear
+# stays owed, the display percentage and the label (the stubbed finish clears it, as the real one
+# does, so ``atEnd`` says the label went from the flushed "0.0%" to nothing)
+_KO_PAGE = r"""
+var UI = PBE.ClientUI.prototype;
+function cut(value, owes, flush) {
+  var ui = Object.create(UI), done = 0;
+  ui._my_hp_display_perc = 1.0; ui._foe_hp_display_perc = 1.0;
+  ui._my_ko_pending = null; ui._foe_ko_pending = null;
+  ui.myPivotPct = {textContent: 'kept'}; ui.foePivotPct = {textContent: 'kept'};
+  ui.myPivotMaxHP = {offsetWidth: 150, style: {}};
+  ui.myPivotHP = {classList: {remove: function () {}}, style: {}};
+  ui._finish_my_ko_hp_anim = function () { done++; ui.myPivotPct.textContent = ''; };
+  ui._hp_anim_my = {value: value, stopped: false, stop: function () { this.stopped = true; }};
+  if (owes) ui._hp_anim_my._ko_clear = function () { ui._finish_my_ko_hp_anim(); };
+  UI._stop_hp_anim.call(ui, 'my', flush);
+  return {done: done, pending: ui._my_ko_pending !== null, disp: ui._my_hp_display_perc,
+          label: ui.myPivotPct.textContent};
+}
+// what is owed is paid by the next look at a zero target (``_update_pivot_hp_bar``'s early return)
+function pay(disp) {
+  var ui = Object.create(UI), done = 0;
+  ui._my_hp_display_perc = disp; ui._foe_hp_display_perc = 1.0;
+  ui._my_ko_pending = function () { done++; }; ui._foe_ko_pending = null;
+  ui.myPivotPct = {textContent: 'kept'};
+  ui.myPivotMaxHP = {offsetWidth: 150, style: {}};
+  ui.myPivotHP = {classList: {remove: function () {}}, style: {}};
+  ui._stop_hp_anim = function () {};
+  UI._update_pivot_hp_bar.call(ui, 'my', 0.0, false);
+  return {done: done, pending: ui._my_ko_pending !== null};
+}
+"""
+
+_KO_BODY = r"""
+process.stdout.write(JSON.stringify({
+  atEnd: cut(1e-8, true, true),
+  midway: cut(0.3, true, false),
+  plainCut: cut(0.3, false, false),
+  paid: pay(1e-8)
 }));
 """
 
