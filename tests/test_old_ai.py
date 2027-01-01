@@ -26,7 +26,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from ai.legacy import tool# noqa: E402
+from ai.legacy import tool                                  # noqa: E402
+from ai.legacy import tool2                                 # noqa: E402
 
 from engine.ids import ActionType, SwitchType
 
@@ -230,6 +231,131 @@ class SwitchWithoutACounterTests(unittest.TestCase):
                 for seed in range(20):
                     random.seed(seed)
                     self.assertEqual(self._switch(state, SwitchType.Common), {'type': ActionType.Switch, 'item': place})
+
+
+class BetaPlayerCrashTests(unittest.TestCase):
+    """The five crash classes of pending issue 76: BetaPlayer went down in about 38.6% of 1,200 random
+    games, here on the very calls that used to break."""
+
+    @staticmethod
+    def _state(player_cls=BetaPlayer, sheet=None):
+        """What ``player_cls`` sees in a battle of hand written teams (round 1 open, leads on the field)."""
+        import copy as _copy
+        players = [player_cls(), RandomPlayer()]
+        game = SyncGame(players)
+        for player, text in zip(players, (sheet or ONE_ATTACKER, GHOSTS)):
+            player.load_team(parse_team_sheet(text))
+            for pkm in player.pkms:
+                pkm.calc_stat(game.g.env)
+        _send_leads(game)
+        return _copy.deepcopy(game.g.get_state(0))
+
+    def _foe(self, state):
+        return state['foe_team']['pkms'][state['foe_team']['pivot']]
+
+    def _me(self, state):
+        mine = state['my_team']
+        return mine['pkms'][mine['pivot']]
+
+    def test_a_fainted_target_is_no_matchup(self):
+        """The foe's fielded one went down this turn (its U-turn, the foe's Explosion): the switch decision
+        divided by its hp of 0 (241 of the 1,200 games)."""
+        state = self._state()
+        out = self._foe(state)
+        out['alive'], out['hp'] = False, 0
+        threatens, max_threat = tool2.find_threaten_move(self._me(state), out, state['env'])
+        self.assertEqual((threatens, max_threat['move'], max_threat['dmg']), ({}, None, 0.0))
+
+    def test_an_alive_target_whose_hp_rounds_to_zero(self):
+        """1/304 rounds to hp_perc 0.0 (a Focus Sash survivor): the same division, and the same crash on
+        46 of the 1,200 games.  Through the real path -- hp_perc into ``calc_stats`` -- alive means at
+        least 1 hp, and nothing divides by zero."""
+        state = self._state()
+        mine, foes, env = state['my_team'], state['foe_team'], state['env']
+        out = self._foe(state)
+        out['hp_perc'] = 0.0                       # what get_state tells of a 1/304 survivor
+        for pkm in foes['pkms']:
+            tool2.calc_stats(pkm, tool2.get_moveset(tool2.pkm_to_key(pkm['name'])), env)
+        self.assertEqual(out['hp'], 0)             # the belief machinery read the same zero ...
+        threatens, max_threat = tool2.find_threaten_move(mine['pkms'][mine['pivot']], out, env)
+        self.assertGreaterEqual(max_threat['dmg'], 0.0)     # ... and nothing divided by it
+
+    def test_no_counter_and_no_check_read_as_none(self):
+        """A Gengar out against a frail, slower bench: everything is threatened and outsped, nothing is
+        a counter worth listing -- (None, 0) or a real mon, never the placeholder with a ten-millionth
+        weight that the draw could still pick (88 of the 1,200 games crashed on exactly that draw)."""
+        fragile = _block('Shedinja', 'Choice Scarf', 'Wonder Guard',
+                         ['Shadow Ball', 'Confuse Ray', 'Will-O-Wisp', 'Silver Wind'])
+        mine_sheet = '\n\n'.join([LEAD] + [fragile] * 5)
+        players = [BetaPlayer(), RandomPlayer()]
+        game = SyncGame(players)
+        for player, text in zip(players, (mine_sheet, GHOSTS)):
+            player.load_team(parse_team_sheet(text))
+            for pkm in player.pkms:
+                pkm.calc_stat(game.g.env)
+        _send_leads(game)
+        import copy as _copy
+        state = _copy.deepcopy(game.g.get_state(0))
+        mine, foes, env = state['my_team'], state['foe_team'], state['env']
+        for pkm in foes['pkms']:      # the real decisions do this first (find_best_action / _switch)
+            tool2.calc_stats(pkm, tool2.get_moveset(tool2.pkm_to_key(pkm['name'])), env)
+        out = foes['pkms'][foes['pivot']]
+        counter = tool2.find_best_counter(mine['pkms'], out, env)
+        check = tool2.find_best_check(mine['pkms'], out, env)
+        self.assertEqual(check, (None, 0))                     # everything is threatened and outsped
+        self.assertTrue(counter[0] is None or counter[0].get('name'), counter)   # never a placeholder
+
+    def test_a_switch_with_nothing_worth_choosing_sends_a_real_one(self):
+        """Every weight zero: the first one that can come in, not the placeholder's ['id'] (KeyError)."""
+        state = self._state()
+        mine, foes, env = state['my_team'], state['foe_team'], state['env']
+
+        def nothing(team, target, env_, except_pivot=True):
+            return None, 0
+
+        with mock.patch.object(tool2, 'find_best_counter', nothing), \
+                mock.patch.object(tool2, 'find_best_check', nothing):
+            action = tool2.find_best_switch(mine['pkms'], foes['pkms'], mine['pivot'], foes['pivot'],
+                                            env, SwitchType.Common)
+        self.assertEqual(action['type'], ActionType.Switch)
+        self.assertIn(action['item'], range(1, len(mine['pkms'])))     # a bench place, never the field
+
+    def test_species_the_statistics_do_not_have(self):
+        """Salazzle, Aegishlash and the other 355: get_moveset fell over on KeyError.  It now answers
+        the generic set (a spread, a nature, moves) and every move it names is a real move."""
+        for species in ('salazzle', 'aegislash', 'froslass', 'azelf'):
+            moveset = tool2.get_moveset(species)
+            with self.subTest(species=species):
+                self.assertIn('nature', moveset)
+                self.assertIn('spread', moveset)
+                self.assertTrue(moveset['moves'])
+                from data.moves import Moves as AllMoves
+                from data.keys import move_to_key
+                for move_name in moveset['moves']:
+                    self.assertIn(move_to_key(move_name), AllMoves, move_name)
+
+    def test_a_neutral_nature_modifies_nothing(self):
+        """Ditto's statistics say Hardy: gen_stats used to raise KeyError 'Hardy' (40 of the 1,200
+        games); the neutral natures raise and lower nothing."""
+        from data.moveset import Moveset
+        ditto = {'name': 'Ditto', 'lv': 50}
+        stats = tool2.gen_stats(ditto, Moveset['ditto'])
+        base = tool2.gen_stats({'name': 'Ditto', 'lv': 50}, dict(Moveset['ditto'], nature=None))
+        self.assertEqual(stats, base)
+
+    def test_the_seeds_of_the_record_are_played_to_their_end(self):
+        """The entry's six repro games, each played out instead of crashing (each class above has its
+        unit; this one is the record itself)."""
+        from ai.neural.record import play_quietly
+        state = random.getstate()
+        try:
+            for seed, team_a, team_b in ((80521324, 4, 38), (634621275, 2, 28), (303516320, 47, 30),
+                                         (14939938, 14, 43), (135520872, 9, 37), (573258819, 49, 40)):
+                game = play_quietly(('AlphaPlayer', 'BetaPlayer', seed, team_a, team_b, None))
+                self.assertIsNone(game['aborted_by'], (seed, team_a, team_b, game['outcome']))
+                self.assertEqual(game['outcome'], 'decided', (seed, team_a, team_b, game['outcome']))
+        finally:
+            random.setstate(state)
 
 
 class GamesThatWereAbortedTests(unittest.TestCase):

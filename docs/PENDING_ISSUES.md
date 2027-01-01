@@ -100,22 +100,6 @@
 - 影响：带逃出包带又会 U-turn、Volt Switch 的宝可梦，碰上后手用它打一番的对手。2026-12-01 的 500 套预置队伍里带逃出包带的有 3 套。
 - 验证：2026-12-02 在架构重构的分支 `refactor/emergency-exit-request` 上用探针看过（Crobat 带逃出包带用 U-turn，对面 Golisopod 带生命宝珠、血量刚好在一半之上，用追打）：战报是逃出包带、换人，接着又一次换人。架构重构阶段 2c 的变异检查里撤销这一处归属的那一项，在录下来的对局里没有可观察的效果。核实规则之前没有动。
 
-### 76. 旧的 BetaPlayer 在约四成的随机对局里崩在自己的代码里
-
-- 症状：`AlphaPlayer` 对 `BetaPlayer`，随机预置队伍，两批共 1200 局。`BetaPlayer` 一侧有 463 局（38.6%，两批分别是 37.2% 和 40.0%）抛异常，对局中止。同一个 1200 局里 `AlphaPlayer` 一侧一次都没崩；另有 3 局因为有 AI 交出了非法动作被中止（旧 AI 被锁招时选了被屏蔽的招式，2026-11-30 已修复），1 局是引擎自己的异常。一局只记第一个异常，所以下表每种的比例都是下限。
-
-| 占 1200 局 | 什么时候 | 报错和位置 | 复现用的种子和队伍 |
-|---|---|---|---|
-| 241 局（20.1%） | 轮到它选换上谁时，对方场上是一只已经倒下的宝可梦：双方在同一回合各有宝可梦倒下（比如对方用自爆），或者它的 U-turn / Volt Switch 打倒了对方。对方还没选出替补，观测里对方在场的那只 HP 是 0 | `ZeroDivisionError`。`ai/legacy/tool2.py` 的 `find_threaten_move`，`perc = dmg / target['hp']` | `80521324`，4,38 |
-| 88 局（7.3%） | 找不到合适的队员时，`find_best_counter` / `find_best_check` 交回占位值 `{'name': None}`，还给它一个极小的权重（千万分之一或百万分之一）。它只剩最后一只、别的候选权重也很小时，占位值就被抽中 | 选招时 `find_move_id` 返回 `None`：多数在 `masks['z'][None]` 处抛 `TypeError`；能 Mega 时交出招式编号是 `None` 的动作，在 `check_valid_action` 里抛 `TypeError`。选替补时在 `find_best_switch` 末尾的 `action['id']` 抛 `KeyError` | `634621275`，2,28；`303516320`，47,30 |
-| 48 局（4.0%） | 对方队伍里有 Salazzle 或 Aegislash（预置队伍 14、51），选首发时就崩 | `KeyError`。`get_moveset` 的 `Moveset[name]`：使用率统计 `data/moveset.py` 里没有这两种 | `14939938`，14,43 |
-| 46 局（3.8%） | 对方场上的宝可梦还活着，但 HP 不到最大值的 0.5%（比如靠气势披带剩下 1 点）。`Game.get_state` 给对方的 `hp_perc` 是 `round(pkm.HP / pkm.maxHP, 2)`，1/304 四舍五入成 0，`calc_stats` 据此把对方的 HP 算成 0 | `ZeroDivisionError`，和第一行是同一句 | `135520872`，9,37 |
-| 40 局（3.3%） | 对方队伍里有百变怪（预置队伍 49），选首发时就崩 | `KeyError: 'Hardy'`。`gen_stats` 的 `Nature[nature]`：统计里百变怪的性格写的是 Hardy，`engine/ids.py` 的性格表里只有 20 种非中性性格 | `573258819`，49,40 |
-
-- 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。2026-12-01 复核：500 套预置队伍里有 363 套至少带一只使用率统计里没有的物种（ubers 238 套、UU 110 套每套都有，OU 8 套，原有 7 套），对方是这些队伍时它选首发就崩在 `get_moveset`：`python ai/arena.py --a BetaPlayer --b RandomPlayer --game-seed 20261201 --teams 1,393 --games 1 --workers 1` 报 `KeyError: 'froslass'`，`--teams 393,392` 报 `KeyError: 'azelf'`。也就是说随机抽预置队伍时，beta 一方现在大多数对局一开始就崩。2026-12-04 再核（PR #58，按 Beta 出招时自己的查法 `get_moveset`，每套各打一局）：是 355 套——能 Mega 进化的物种它查的是 Mega 形态那一条，统计里有，所以 OU 少 7 套、Ubers 少 1 套；另有一套（49 号，百变怪）它崩在 `Nature['Hardy']`（上表第五行）。合计 356 套它选不出首发，其余 144 套（OU 143、Ubers 1）过得去第一问。
-- 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`ai/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
-- 验证：复现用 `python ai/arena.py --a AlphaPlayer --b BetaPlayer --game-seed <种子> --teams <队伍> --workers 1`。1200 局由仓库外的脚本逐局调用 `play_one`，按报错位置分类，队伍和种子用固定随机数 20261129 和 7 抽。第一、四行在出错的那次调用上看过对方的 `alive` 和 `hp_perc`；第二行看过它抽签时的候选和权重；第三、五行用 `get_moveset` 把预置队伍的 59 种逐个查了一遍。
-
 ### 116. 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价
 
 - 症状：`AlphaPlayer`、`BetaPlayer` 给一招打分只看伤害，不乘命中率。把 Thunderbolt 的 `accuracy` 改成 30，评分一个数都不变。

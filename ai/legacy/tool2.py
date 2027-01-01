@@ -20,10 +20,9 @@ from engine import views
 from data.keys import dex_key, move_to_key, pkm_to_key
 from engine.legality import allowed_move
 
-from data.keys import dex_key, pkm_to_key
-from data.stats import Nature, gen_stats
+from ai.smart_ai.knowledge import dex_ability, generic_stab, guess_spread
+from data.stats import Nature
 from engine.ids import ActionType, Status, SwitchType
-from engine.legality import allowed_move
 from engine.rules.items import MEGA_STONES as mega_stones
 
 
@@ -50,44 +49,43 @@ def check_utvs(user, target, env, mask):
 
 
 def find_best_move(user, target, env, mask=None):
-    if not target['name']:
+    if target is None or not target.get('name'):
         return None, 0
     _, max_threat = find_threaten_move(user, target, env, mask)
-    #  print(user['name'], target['name'], max_threat)
-    if not max_threat:
+    if not max_threat['move']:
         return None, 0
     _, foe_max_threat = find_threaten_move(target, user, env)
-    # print(target['name'],user['name'],foe_max_threat)
-    if foe_max_threat and foe_max_threat['dmg'] >= max_threat['dmg'] and target['spe'] > user['spe']:
+    if foe_max_threat['dmg'] > 0 and foe_max_threat['dmg'] >= max_threat['dmg'] and target['spe'] > user['spe']:
         return None, 0
-    return max_threat['move'],4* pow(max_threat['dmg'], 3)
+    return max_threat['move'], 4 * pow(max_threat['dmg'], 3)
 
 
 def find_best_counter(team, target, env, except_pivot=True):
     max_weight = 0
-    best_pkm = {'name': None}
-    if not target['name']:
-        return best_pkm, 0
+    best_pkm = None
+    if target is None or not target.get('name'):
+        return None, 0
     for pkm in team:
         if except_pivot and pkm['is_pivot'] or not pkm['alive']:
             continue
         foe_threaten_moves, max_foe_threat = find_threaten_move(target, pkm, env)
-        weight = 1 - pow(max_foe_threat['dmg'], -1)
+        threat = max_foe_threat['dmg']
+        weight = 1 - 1 / threat if threat > 0 else 0.0    # (threat 0 used to divide by zero)
         if weight >= max_weight:
             max_weight = weight
             best_pkm = pkm
 
-    if not best_pkm['name'] or max_weight < 0.2:
-        max_weight = 0.0000001
-    return best_pkm, max_weight
+    if best_pkm is None or max_weight < 0.2:
+        return None, 0                                    # no placeholder with a tiny weight (pending 76:
+    return best_pkm, max_weight                           # it used to win the draw and crash the move)
 
 
 def find_best_check(team, target, env, except_pivot=True):
     max_weight = 0
-    best_pkm = {'name': None}
+    best_pkm = None
     print('target:',target)
-    if not target['name']:
-        return best_pkm, 0
+    if target is None or not target.get('name'):
+        return None, 0
     for pkm in team:
         weight = 1
         if except_pivot and pkm['is_pivot'] or not pkm['alive']:
@@ -104,14 +102,16 @@ def find_best_check(team, target, env, except_pivot=True):
             max_weight = weight
             best_pkm = pkm
 
-    if not best_pkm['name'] or max_weight < 0.2:
-        max_weight = 0.000001
+    if best_pkm is None or max_weight < 0.2:
+        return None, 0
     return best_pkm, max_weight
 
 
 def find_threaten_move(user, target, env, mask=None):
     threaten_moves = {}
-    max_threat = {}
+    max_threat = {'move': None, 'dmg': 0.0}    # shaped even when nothing threatens: the readers
+    if not target.get('alive', True):          # index 'dmg' either way, and a fainted target is
+        return threaten_moves, max_threat      # no matchup at all (pending 76: it divided by hp 0)
     for move_name in user['moves']:
         if mask is not None:
             move_id = move_name['move_id']
@@ -123,10 +123,12 @@ def find_threaten_move(user, target, env, mask=None):
             weight = 1
             move_name = move_name['name']
         move_key = move_to_key(move_name)
-        move = Moves[move_key]
+        move = Moves.get(move_key)
+        if move is None:
+            continue                       # a statistics placeholder (Ditto's set says 'Nothing')
         if check_useful(user, target, move, env):
             dmg = calc_dmg(user, target, move, env)
-            perc = dmg / target['hp']
+            perc = dmg / (target['hp'] or 1)       # alive: hp_perc rounds 1/304 to 0.0, so at least 1
             if perc >= 1 / 2:
                 threaten_moves[move_key] = perc
             if not max_threat or max_threat['dmg'] < perc:
@@ -150,7 +152,24 @@ def get_moveset(name):
             if name == 'charizard':
                 full_name += 'y'
                 break
-    return Moveset[full_name]
+    if full_name in Moveset:
+        return Moveset[full_name]
+    if name in Moveset:
+        return Moveset[name]
+    return generic_moveset(name)
+
+
+def generic_moveset(name):
+    """The set Beta believes for a species the usage statistics do not have (355 of the 500 preset
+    teams have one, pending issue 76: the lookup used to raise KeyError and the lead was never
+    chosen).  The strategy AI prior's rules of thumb (``ai/smart_ai/knowledge.py``): a typical
+    competitive spread, a stock STAB of each type, the most plausible ability."""
+    dex = pokedex[dex_key(name)]
+    physical = dex['baseStats']['atk'] >= dex['baseStats']['spa']
+    evs, nature = guess_spread(dex['baseStats'])
+    moves = dict((move['name'], 0.5) for move in generic_stab(dex['types'], physical))
+    return {'name': name, 'ability': dex_ability(dex) or '', 'item': 'Leftovers',
+            'nature': nature, 'spread': evs, 'moves': moves}
 
 
 def find_best_action(team, foe_team, pivot_id, foe_pivot_id, masks, env):
@@ -251,6 +270,10 @@ def find_best_action(team, foe_team, pivot_id, foe_pivot_id, masks, env):
     else:
         action_type = ActionType.Common
         move_id = find_move_id(pivot, action)
+        if move_id is None:
+            # the drawn move is not one this seat knows (an assumed set diverging from the observation):
+            # take the first move the mask still allows instead of handing None to the mask (pending 76)
+            return allowed_move(pivot['moves'], masks['move'])
         if masks['mega']:
             action_type = ActionType.Mega
         else:
@@ -298,7 +321,12 @@ def find_best_switch(team, foe_team, pivot_id, foe_pivot_id, env, switch_type):
     print('action space',action_space)
     print(probs)
     if not any(probs):
-        return {'type': ActionType.Switch, 'item': greedy_counter['id']}
+        # nothing is worth choosing: send in the first one that can come in, as the engine takes it
+        # (pending 76: this read the placeholder's ['id'] or handed one in)
+        for mon in team:
+            if mon['alive'] and not mon['is_pivot']:
+                return {'type': ActionType.Switch, 'item': mon['id']}
+        return {'type': ActionType.Switch, 'item': pivot['id']}
     probs = [p/sum(probs) for p in probs]
 
     action = random.choices(action_space, probs)[0]
@@ -346,11 +374,13 @@ def gen_stats(user, moveset):
     stats = {'hp': int((sp['hp'] * 2 + ivs['hp'] + evs['hp'] / 4) * lv / 100 + 10 + lv)}
     for ID in ['atk', 'def', 'spa', 'spd', 'spe']:
         stats[ID] = int((sp[ID.lower()] * 2 + ivs[ID] + evs[ID] / 4) * lv / 100 + 5)
-    buf, deb = Nature[nature]
-    buf = buf.lower()
-    deb = deb.lower()
-    stats[buf] = int(stats[buf] * 1.1)
-    stats[deb] = int(stats[deb] * 0.9)
+    boost = Nature.get(nature)                     # Hardy and its kin raise and lower nothing
+    if boost is not None:                          # (pending 76: the table only has the 20 that do)
+        buf, deb = boost
+        buf = buf.lower()
+        deb = deb.lower()
+        stats[buf] = int(stats[buf] * 1.1)
+        stats[deb] = int(stats[deb] * 0.9)
     return stats
 
 
