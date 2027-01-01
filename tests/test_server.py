@@ -295,7 +295,7 @@ class _Battle(object):
     def __init__(self, status, players=2):
         self.status, self.removed = status, []
         self.actions, self.surrendered = [], []
-        self.players = [SimpleNamespace(_team_configured=False) for _ in range(players)]
+        self.players = [SimpleNamespace(_team_configured=False, name='seat%d' % seat) for seat in range(players)]
         self.game_id = None
         self.session = _Session(self)         # what plays it once its second client is seated
 
@@ -377,6 +377,7 @@ def _server_with(clients=(), names=(), battles=None, seats=None):
     server.create_game = lambda: _new_battle(server)
     server.pending_team_wire = {}
     server.last_team_wire = {}
+    server.ended_names = {}                # the seats of games gone off the books, for game_end
     server.online_users = []
     server.game_waiting = None
     server._waiting_lock = threading.Lock()

@@ -84,6 +84,9 @@ class Server(QTcpServer):
         self.log_counter_key = "log_counter"
         self.pending_team_wire = {}
         self.last_team_wire = {}
+        # {game_id:(name0,name1)}: the seat names of games no longer on the books, kept for the
+        # session that records their result a moment after they are gone (issues 154, 167)
+        self.ended_names = {}
 
     def connect_redis(self, host='127.0.0.1', port=6380):
         """创建 Redis 连接并 ping；失败时抛出 redis 异常。"""
@@ -125,6 +128,11 @@ class Server(QTcpServer):
             if session is not None:
                 session.cancel()              # what plays it is woken; it winds the battle up where it looks next
         print('All games forced end since server close.')
+        # the sessions record their results as they wind theirs up: the seats' names stay
+        # readable for them (issues 154, 167)
+        self.ended_names.update({gid: (game.get_player(0).name, game.get_player(1).name)
+                                 for gid, game in self.games.items()
+                                 if len(game.players) >= 2})
         self.games = {}
         self.game_clients = {}
         self.game_status = []
@@ -182,8 +190,22 @@ class Server(QTcpServer):
         log_key = f"log:{log_id}"
         self.redis_client.set(log_key, log)
 
-        self.update_redis_result(self.games[game_id].get_player(0).name, win_loss[0], log_id)
-        self.update_redis_result(self.games[game_id].get_player(1).name, win_loss[1], log_id)
+        # The game can be off the books while this records it: a client that disconnects right at the
+        # end has its seat taken and the game removed (remove_game) before the session gets here, and
+        # a server that stops (flush_server) clears the games while the sessions wind theirs up
+        # (issues 154, 167).  Both seats' names are kept for this moment: the second seat's result is
+        # recorded all the same, and the session's thread does not die of a KeyError.
+        game = self.games.get(game_id)
+        if game is not None:
+            names = (game.get_player(0).name, game.get_player(1).name)
+        else:
+            names = self.ended_names.pop(game_id, None)
+        if names is None:
+            print(f'game_end: game {game_id} is gone and its seats unknown; the log is kept (log:{log_id})')
+            return
+        self.update_redis_result(names[0], win_loss[0], log_id)
+        self.update_redis_result(names[1], win_loss[1], log_id)
+        self.ended_names.pop(game_id, None)       # recorded: the kept copy has done its work
 
     def create_game(self):
         """A battle for the next client: listed here and played by nobody until its second client is seated
@@ -243,7 +265,11 @@ class Server(QTcpServer):
 
     def remove_game(self,game_id):
         # A battle can be ended from two threads at once, its own and the one that takes a
-        # seat out: whoever comes second finds it gone.
+        # seat out: whoever comes second finds it gone.  The session records the result a
+        # moment from now: the seats' names stay readable for it (issues 154, 167).
+        game = self.games.get(game_id)
+        if game is not None and len(game.players) >= 2:
+            self.ended_names[game_id] = (game.get_player(0).name, game.get_player(1).name)
         self.games.pop(game_id, None)
         self.game_clients.pop(game_id, None)
         print('remove game:',game_id)
