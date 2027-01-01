@@ -291,9 +291,12 @@ def play_one(job):
         pa = load_player(spec_a, seed, team_a, samples)
         pb = load_player(spec_b, seed + 1, team_b, samples)
     except Exception as e:                       # unparsable preset team etc.
+        # the keys the summary reads of every result (pending issue 201: the KeyError 'crashed_pid'
+        # hid the setup-error line itself)
         return {'winner': None, 'reason': 'setup-error: %s' % e, 'rounds': 0, 'think': [0, 0],
                 'calls': [0, 0], 'errors': [0, 0], 'log': '', 'trace': [], 'seed': seed,
-                'teams': [team_a, team_b], 'sides': [spec_a, spec_b], 'stats': [0] * 10}
+                'teams': [team_a, team_b], 'sides': [spec_a, spec_b], 'stats': [0] * 10,
+                'aborted_by': None, 'crashed_pid': None, 'names': [spec_a, spec_b]}
     game = SyncGame([pa, pb])
     with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
         try:

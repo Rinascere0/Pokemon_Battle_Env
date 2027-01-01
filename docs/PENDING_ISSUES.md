@@ -20,9 +20,7 @@
 | 69 | 模拟里的引擎异常被吞掉，而且对局里不上报 | AI | — |
 | 70 | Smart AI 没有把挣扎算进对方的行动 | AI | — |
 | 73 | 口令明文传输 | 接口 | 联机模式 |
-| 75 | 新建一局会消耗全局随机数 | 接口 | — |
 | 76 | 旧的 BetaPlayer 在约四成的随机对局里崩在自己的代码里 | AI | 对 14、49、51 号连首发都选不出 |
-| 79 | `ai/arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
 | 80 | 中止对局的采集汇总可能误报标签与动作轨迹不对齐 | 工程 | 已复现于多组队伍 |
 | 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
 | 87 | 外观形态的名字读不进来（Florges-White 这类） | 资源 | 无（430 号导入时改写） |
@@ -35,7 +33,6 @@
 | 98 | `icon.zip` 里 47 个条目不是图片：这些宝可梦在对战窗口的换人位上没有小头像 | 资源 | 无 |
 | 99 | 九个名字的点、撇号、冒号和 é 留在键里，找不到自己的小头像 | 资源 | 无 |
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
-| 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`data/teams.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
@@ -52,7 +49,6 @@
 | 133 | 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件：大厅的联机用例两个（两边对战窗口各存一份），网页的动画回放用例一个 | 工程 | — |
 | 136 | 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩 | 接口 | — |
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
-| 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
 | 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
 | 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
 | 144 | Burn Up 用掉火属性以后战报里没有这一句：引擎报的 `remove_type` 事件在日志里没有对应的措辞，写好了的那一支因为重复的 `add_type` 永远走不到 | 界面 | 无（502 个队伍文件里没有带 Burn Up 的） |
@@ -65,7 +61,6 @@
 | 155 | 桌面的联机窗口在第一条消息到来以前不显示 Waiting for a match…（页面显示） | 界面 | — |
 | 157 | 交答顺序影响结算顺序，确定性依赖线程调度：同样队伍、种子和动作，答案到达的先后变了，首发的先后和同速时谁先出手就变 | 工程 | — |
 | 158 | 连打几局时，第二局起选首发那一问的状态里回合数是上一局打到的（会话两局之间不把 `Round` 归零；4e 之前是 `Game.mainloop`） | 工程 | — |
-| 160 | 全套测试把 `LocalBattleTests` 收了两遍（`tests/test_ui_lobby.py` 为了用旁边的辅助函数导入了这个类）：报出的个数多 8 个，多跑一份 | 工程 | — |
 | 165 | `app/web_server.py` 说它只用标准库，导入它却要有 PyQt5 | 工程 | — |
 | 163 | 联机：一个人在等对手的时候离开，之后来的两个客户端被放进两局，各等各的，碰不上 | 接口 | —（联机） |
 | 167 | 联机：对局刚结束时有客户端断开，这一局第二个座位的战绩没有记进 Redis（会话的线程在 `game_end` 里 `KeyError`） | 接口 | — |
@@ -73,7 +68,6 @@
 | 172 | 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，这一轮其余用例的汇总也没了（已知的诱因 #99 修了） | 工程 | — |
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
 | 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
-| 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
 | 202 | 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 已在 PR #133 修复） | 工程 | — |
 | 204 | 320 宽的手机竖屏上，开局那句 "Choose a Pokémon to send out" 伸出窗口右缘 14 像素 | 工程 | —（网页客户端） |
 | 206 | 精灵的落脚线没有铺到的三处：桌面原版开/关动画、桌面开主题、横屏关动画，矮宝可梦仍悬在半空 | 工程 | —（网页客户端） |
@@ -257,20 +251,6 @@
 - 验证：读代码。
 - 进展（2026-12-10，重构阶段 4g，PR #89）：这一条原来有三样。打印没有了：客户端和服务器都不再打印带口令的帧（`tests/test_server.py`、`tests/test_server_session.py`、`tests/test_ui_lobby.py` 里有用例）。对局线程没有异常兜底那两样在 4c、4d、4e（PR #80、#82、#83）里没有了，线程版的对局已经删除。明文传输这一样留着。
 
-### 75. 新建一局会消耗全局随机数
-
-- 症状：`Game()` 的构造函数里就会创建 AI 玩家（`build_ai()`）。`AI_LEVEL` 是 `genius` 时，抽性格、给 Smart AI 播种子用的都是全局的 `random`。于是"之前建过几个 Game 对象"会改变之后对局里的随机序列，固定种子的测试和基准只有建局的次数也一样时才能复现。
-- 位置：`session/game.py` 的 `genius_style` 和 `Game.__init__`；`ai/smart_ai/brain.py` 的 `SmartAI.__init__`，`random.randrange(1 << 30)`。
-- 影响：多进程的联赛和基准，每个进程建的局数不同。`AI_LEVEL='smart'` 按代码看也一样。
-- 验证：`random.seed(100)` 之后只调用一次 `SyncGame([RandomPlayer(), RandomPlayer()])`（内部建一个 `Game`），前后的 `random.getstate()` 不相同。
-
-### 79. `ai/arena.py` 带 `--game-seed` 时汇总行不对
-
-- 症状：`--game-seed 12345 --teams 3,17` 复现单局，汇总第一行是 `AlphaPlayer vs RandomPlayer: 1 games (100 team pairs, both sides) in 0s, 1 workers`。局数 1 是对的，"100 team pairs"却是 `--games` 的默认值；而且带 `--game-seed` 时只打一个场地、不打镜像，"both sides"也不成立。
-- 位置：`ai/arena.py` 的 `main`，末尾的汇总 `print` 直接用 `args.games`，没有考虑 `--game-seed` 的分支（那一支打出第一局就 `break`，并跳过镜像）。
-- 影响：只影响输出，局数和场地数是给人看的汇总，不影响对局。
-- 建议：带 `--game-seed` 时按实际打印（1 局、单边），或者由 `jobs` 的实际长度算队伍对数。
-- 验证：`python ai/arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1`。
 
 ### 80. 中止对局的采集汇总可能误报标签与动作轨迹不对齐
 
@@ -403,15 +383,6 @@
 - 连带：第 98、99 条。
 - 建议：换人位也走 `mini_icon` 的规则。
 - 验证：2026-12-02 读 `icon.zip`：`icon/gastrodon.png` 在，`icon/gastrodoneast.png` 不在；500 套预置队伍解析出来，没有自己图片的只有 Gastrodon-East。对战窗口里换人位的样子没有看过，这一句是读代码。
-
-### 102. 引擎和旧 AI 的文件在 Python 3.8 以上编译时有警告
-
-- 症状（以下逐项统计来自旧环境）：项目原按 3.7 写，2026-12-02 起兼容和验证目标统一为 3.12。在 3.11 上逐个文件编译：`main/utils.py`（14 处）、`main/pokemon.py`（4 处）、`ai/legacy/tool.py`、`ai/legacy/tool2.py`（各 3 处）、`engine/queries.py`（1 处）共 25 处 `SyntaxWarning: "is" with a literal`（拿 `is`、`is not` 去比一个字符串或数字，该用 `==`）；`data/teams.py` 有 10 处 `DeprecationWarning: invalid escape sequence`（正则里的 `\s`、`-` 写在普通字符串里）。
-- 位置：上面六个文件（2026-12-03 架构重构阶段 2g、2h 之后，其中两处的位置变了：`main/pokemon.py` 的 4 处在 `engine/mon.py`，`main/utils.py` 的 14 处里 5 处在 `engine/queries.py`）。
-- 规则：—（工程）。
-- 影响：3.7 上只是默认不显示的警告，不影响运行。解释器升到 3.8 以后，导入时满屏警告；把输出接走的测试会被打扰。那 25 处里有没有哪一处现在就比较出错，没有逐条看。
-- 建议：逐处换成 `==`、`!=`（先看清每一处比的是什么）；正则加上 `r` 前缀。
-- 验证：2026-12-02 在 Python 3.11.0 上编译，按文件和警告文本计数。2026-12-04（PR #58）更新：`ai/legacy/tool.py`、`ai/legacy/tool2.py` 的各 3 处写在伤害公式里，随公式删掉了；`grep -n " is '\| is not '" engine/*.py main/*.py lib/*.py` 现在是 19 行（`engine/mon.py` 4、`engine/queries.py` 5、`main/utils.py` 9、`engine/queries.py` 1）。拿 `is` 比较现在成立是因为两边是同一个驻留的字面量：`python -c "print(''.join(['b', 'r', 'n']) is 'brn')"` 打出 `False`（前面还有一行 `SyntaxWarning`）。
 
 ### 111. 座位的换人校验在两处和训练环境的掩码不一致
 
@@ -596,34 +567,6 @@
 - 验证：读代码（2026-12-05）；`grep -n "identify\|burn_item" session/log.py` 没有结果。
 - 级别：P3。
 - 来源：历史遗留。收口那一批（阶段 3，2026-12-05）把编码器的道具记录换成引擎的账本时发现，没有修。
-
-### 140. 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类
-
-- 症状：`python -m unittest discover -s tests -t .` 报的"Ran 1263 tests"里有 7 个用例各跑了两遍（`LocalBattleTests` 的 7 个，id 一模一样），不同的用例其实是 1,256 个。单独跑 `tests.test_ui_lobby` 是 51 个，其中 7 个是 `tests.test_ui_setup` 的。
-- 位置：`tests/test_ui_lobby.py` 第 50 行 `from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, LocalBattleTests, first_preset_that_parses, quiet, shown_team`。unittest 的 `loadTestsFromModule` 把一个测试模块的命名空间里每一个 `TestCase` 子类都收进来，不管它定义在哪个模块。
-- 规则：—（是测试的组织，不是对局的问题）。每个用例在全量里跑一遍，报出来的个数是实在的。
-- 影响：多跑 7 个对局用例（几秒）；各处写下的"全套 N 个"都比实际多 7（#69 的门禁写的 1,263 也是）；`tests/test_ui_setup.py` 改了这几个用例，这一份重复的不会自己变。
-- 连带：收口那一批新加的 `tests/test_smart_ai_told.py` 起初也这样导入了 `tests/test_smart_ai.py` 的 `BehaviourTests`（4 个用例各跑两遍），开 PR 之前改掉了（阶段 3 收口的 PR #70）。
-- 建议：改成 `import tests.test_ui_setup as setup_tests`，经模块去取；再加一条守着的用例——没有哪个测试模块的命名空间里放着别的模块定义的 `TestCase` 类（把全套的 id 收集一遍，重复的为 0）。
-- 验证：在仓库根目录（2026-12-05，`master` `ffd5983`）：
-
-      python - <<'EOF'
-      import collections, unittest
-      suite = unittest.defaultTestLoader.discover('tests', top_level_dir='.')
-      def walk(node):
-          for item in node:
-              if isinstance(item, unittest.TestSuite):
-                  yield from walk(item)
-              else:
-                  yield item
-      ids = collections.Counter(test.id() for test in walk(suite))
-      print(sum(ids.values()), len(ids))
-      print(sorted(name for name, count in ids.items() if count > 1))
-      EOF
-
-  第一行是 `1263 1256`，第二行是 `LocalBattleTests` 的 7 个 id。
-- 级别：P3。
-- 来源：历史遗留（#50 带进来的，2026-12-03）。收口那一批（阶段 3，2026-12-05）核对自己加了多少用例时发现，没有修。
 
 ### 141. 桌面的对战窗口在第一个状态到来以前，底部六个换人位是白块（没有人给它们样式）；网页上是深色的
 
@@ -858,17 +801,6 @@
 - 来源：历史遗留（`game_nums` 连打是项目原有的）。2026-12-08 做阶段 4 的第二批 4b、写连打几局的用例时见到，没有修。
 - 进展（2026-12-09，重构阶段 4e，PR #83）：`Game.mainloop` 删除；会话的 `Session._game` 照旧不归零，症状和验证命令都不变，没有修。
 
-### 160. 全套测试把 `LocalBattleTests` 收了两遍：报出的个数多 8 个，时间多一份
-
-- 症状：`python -m unittest discover -s tests -t .` 报的个数比各个测试模块里 `def test_` 的合计多 8 个（重构阶段 4c 的树上 1,452 个对 1,444 个）。多出来的正是 `tests/test_ui_setup.py` 的 `LocalBattleTests` 的 8 个用例：它们在大厅那一组（`tests/test_ui_lobby.py`）里又各跑了一遍。4c 之前的树上是多 7 个（1,436 个对 1,429 个），那时这个类有 7 个用例。
-- 位置：`tests/test_ui_lobby.py` 为了用这个类带出的几个辅助函数和常量（`quiet`、`shown_team`、`first_preset_that_parses`、`BROKEN_TEXT`、`SAMPLE_TEXT`），写的是 `from tests.test_ui_setup import …, LocalBattleTests, …`。unittest 的发现把一个模块里每一个 `TestCase` 类都收进来，导入进来的那一个也收。
-- 规则：—（测试的组织）。
-- 影响：只影响全套测试报出的个数和用时（这 8 个用例各开一局真的对局），和单独跑 `tests.test_ui_lobby` 时的个数与用时；结论不受影响。
-- 建议：`tests/test_ui_lobby.py` 只导入要用的函数和常量；它要是真要再跑一遍这几个用例，就写一个子类明确地继承 `LocalBattleTests`，并写明为什么。
-- 验证：2026-12-08 用 unittest 的加载器数了两棵树，各在一个进程里（这一批建分支的提交 `80bf7bf` 和这一批的树；4b 没有动这些模块）：整套发现里类定义在 `tests/test_ui_setup.py` 的用例是 90 个、92 个，单独加载这个模块是 83 个、84 个（4c 多的那一个是它新加的），其中 `LocalBattleTests` 7 个、8 个；单独加载 `tests.test_ui_lobby` 是 61 个、62 个，其中 7 个、8 个的类定义在 `tests/test_ui_setup.py`。各个测试模块里 `def test_` 的合计：`80bf7bf` 上 1,408 个，加上 4b 新加的 21 个是 1,429 个（4b 的全套报 1,436 个），这一批的树上 1,444 个。脚本和输出在重构阶段 4c 的记录里（`tools/collect_counts.py`、`evidence/tests/counts-*.txt`）。
-- 级别：P3。
-- 来源：大厅的测试写的时候起就有。2026-12-08 做阶段 4 的第三批 4c、核全套测试的个数为什么是 1,452 时见到，没有修。
-
 ### 165. `app/web_server.py` 说它只用标准库，导入它却要有 PyQt5
 
 - 症状：没装 PyQt5 的机器上 `python serve.py` 起不来（`ModuleNotFoundError: No module named 'PyQt5'`），而这个模块的说明和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节都写"服务器那一侧只用标准库"。
@@ -966,15 +898,6 @@
 
 - 级别：P3。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配队伍时见到（给一只宝可梦写了六个招式，被悄悄截成四个），回代码核对并照下面“验证”里的命令跑过，不在那一批的范围里，没有修。
-
-### 201. `ai/arena.py`：一侧的玩家建不出来时，汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到
-
-- 症状：给竞技场一个造不出来的座位（比如不设 `POKE_RL_MODEL` 就用 `ai.neural.player:NetPlayer`），一局也没有打，末尾本该列出的 `setup-error: …` 没有打出来，汇总自己崩在 `KeyError: 'crashed_pid'`，后面的战绩和用时也没有打。
-- 位置：`ai/arena.py` 的 `play_one`：`load_player` 抛异常时返回的那一份结果没有 `aborted_by`、`crashed_pid`、`names` 三个键（打完的那一份有，`ai/league.py` 的 `_unfinished` 也有）；`main` 列没打完的对局时读 `r['crashed_pid']` 和 `r['aborted_by']`。
-- 影响：只影响基准工具的出错路径（座位写错、检查点路径不对、预置队伍读不出来）。游戏不受影响。
-- 验证：从仓库根目录运行 `python ai/arena.py --a ai.neural.player:NetPlayer --b RandomPlayer --games 4 --workers 4`（不设 `POKE_RL_MODEL`）：每一局都是 `setup-error: NetPlayer needs a checkpoint: give one or set POKE_RL_MODEL`，随后是上面的 `KeyError`。
-- 级别：P3。
-- 来源：历史遗留（汇总里的 `crashed_pid` 是 2026-11-28 加的，设置出错时返回的那一份结果没有跟上）。2026-12-12 给模型库加第 6 步的网络（#0）时试跑冒烟见到，回代码核对并照上面的命令跑过；不在那一条的范围里，没有修。
 
 ### 202. 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 部分已于 PR #133 修复）
 

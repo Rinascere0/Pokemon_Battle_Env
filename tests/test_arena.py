@@ -239,6 +239,19 @@ class BuildingALeavesTheGlobalStreamAlone(unittest.TestCase):
         self.assertEqual(GeniusAI(seed=5).rng.random(), random.Random(5).random())
 
 
+class ASetupErrorReadsLikeAResult(unittest.TestCase):
+    """A seat that cannot be built still returns a result with the keys the summary reads:
+    it used to miss ``crashed_pid``, ``aborted_by`` and ``names``, so the KeyError hid the
+    setup-error list itself (pending issue 201)."""
+
+    def test_play_one_of_an_unbuildable_seat_has_the_summary_keys(self):
+        r = arena.play_one(('no.such.module:Thing', 'ai.players:RandomPlayer', 1, 3, 17, None))
+        self.assertIn('setup-error', r['reason'])
+        self.assertEqual((r['aborted_by'], r['crashed_pid']), (None, None))
+        self.assertEqual(r['names'], ['no.such.module:Thing', 'ai.players:RandomPlayer'])
+        self.assertEqual(r['winner'], None)
+
+
 class WhatTheSummarySays(unittest.TestCase):
     """The summary's team pairs and sides say what was actually built: with --game-seed one job
     of one team pair is built and the mirror is skipped (pending issue 79)."""
