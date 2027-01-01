@@ -45,12 +45,14 @@
   // FEET_INSETS; ui/fx_plan.py).  On its side a phone's zones are the field's own boxes, and the insets put
   // the feet on the picture's ground (342 and 232 of the field's 370); held upright they are the grid's rows,
   // and the feet keep to the line the static pictures stand on (client.css [data-layout="tall"] .pivot).  A
-  // desk draws with none of these: there the Pokémon keeps the middle of its zone, which a theme's scene and
-  // plates are tuned to (the user's word of 2026-12-21: the small ones stood in the middle of the air).
-  var FEET_INSETS = {'wide': {'my': 52, 'foe': 63}, 'tall': {'my': 4, 'foe': 6}};
+  // desk draws with the same line (pending issue 206): the insets put the feet on the picture's ground there
+  // too, and the desk's static pictures stand on it as well (client.css .pivot, #myPivot, #foePivot) -- a
+  // theme's scene and its shifts are retuned with it.
+  var FEET_INSETS = {'wide': {'my': 52, 'foe': 63}, 'tall': {'my': 4, 'foe': 6},
+                     'desktop': {'my': 41, 'foe': 51}};
 
   // Where the feet of a side stand on a layout: the zone's bottom edge less the layout's inset (ui/fx_plan.py
-  // feet_of); None where the page draws as a desk does, and the Pokémon keeps the zone's middle.
+  // feet_of); None where the page draws with no line (a layout the table has not).
   function feetOf(zone, layout, name) {
     var inset = FEET_INSETS[layout];
     return inset ? zone[1] + zone[3] - inset[name] : null;

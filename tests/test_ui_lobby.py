@@ -1182,6 +1182,9 @@ class OnlineTests(LobbyCase):
         window = lobby.battle_window
         self.assertIsInstance(window, BattleWindow)
         self.assertEqual((window.uid, window.online, window.replay_only), (0, True, False))
+        # the window says what the seat knows before the first message arrives (issue 155)
+        self.assertEqual((window.prompt_label.text(), window.prompt_label.isHidden()),
+                         ('Waiting for a match…', False))
         client = window.client
         team = TeamChoice(mode='preset', preset_id=ou[7], tier='ou')
         self.assertEqual((client.team_wire_payload, client.username, client.password),

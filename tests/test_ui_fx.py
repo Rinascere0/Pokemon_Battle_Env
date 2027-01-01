@@ -439,13 +439,13 @@ class StageTests(unittest.TestCase):
         self.stage.sprite('foe', 'theirs.gif')
 
     def test_at_rest_the_field_is_the_backdrop_and_the_two_pokemon(self):
-        """What is drawn at rest: the backdrop, then the other side's Pokémon (under mine), each in the middle of
-        its zone as big as the zone lets (1.62, less where it does not fit), in the frames of their animation."""
+        """What is drawn at rest: the backdrop, then the other side's Pokémon (under mine), each with its feet on the ground
+        and as big as the zone lets (1.62, less where it does not fit), in the frames of their animation."""
         cam, items, front = self.stage.frame(self.clock())
         self.assertEqual((cam['x'], cam['y'], cam['z']), (0.0, 0.0, 1.0))
         self.assertEqual([item['what'] for item in items],
-                         [('backdrop', 1.0), ('resting', 'foe', 0, 429, 182, 1.62, 1.0, 0.0, None),
-                          ('resting', 'my', 0, 159, 277, 1.62, 1.0, 0.0, None)])
+                         [('backdrop', 1.0), ('resting', 'foe', 0, 429, 212, 1.62, 1.0, 0.0, None),
+                          ('resting', 'my', 0, 159, 329, 1.62, 1.0, 0.0, None)])
         self.assertEqual((front, self.drawn), ([], [('my', True), ('foe', True)]))
         self.clock.advance(60)
         self.assertEqual([what[2] for what in _resting(self.stage, self.clock())], [1, 0])      # their frames go on
@@ -455,7 +455,7 @@ class StageTests(unittest.TestCase):
         self.stage.sprite('my', 'big.gif')
         self.assertAlmostEqual(self.stage.sides['my'].scale, 0.9 * 232 / 172)       # its zone (232 x 234) has no room for its width
         self.stage.layout(plan.ZONES['off'])
-        self.assertEqual((self.stage.sides['my'].place, round(self.stage.sides['my'].scale, 4)), ((225, 267), round(0.9 * 250 / 172, 4)))
+        self.assertEqual((self.stage.sides['my'].place, round(self.stage.sides['my'].scale, 4)), ((225, 207), round(0.9 * 250 / 172, 4)))
 
     def test_one_that_comes_out_grows_from_small_with_a_flash(self):
         start = self.clock()
@@ -485,7 +485,7 @@ class StageTests(unittest.TestCase):
         self.assertEqual(len(_resting(self.stage, start + 500, 'my')), 1)
         self.stage.play({'own': plan.FAINT, 'user': 'foe', 'target': None, 'same': True, 'length': 700, 'color': None})
         sinking = _resting(self.stage, start + 350, 'foe')[0]
-        self.assertGreater(sinking[4], 182)                      # sinking
+        self.assertGreater(sinking[4], 212)                      # sinking
         self.assertLess(sinking[6], 1.0)                         # and fading
         self.assertEqual(_resting(self.stage, start + 1100, 'foe'), [])
         self.stage.sprite('foe', '')
@@ -498,7 +498,7 @@ class StageTests(unittest.TestCase):
     def test_a_move_without_a_clip_is_a_lunge_and_an_impact(self):
         start = self.clock()
         self.stage.play({'own': plan.HIT, 'user': 'my', 'target': 'foe', 'same': False, 'length': 500, 'color': (9, 8, 7)})
-        mine, theirs = (159, 277), (429, 182)                             # where the two stand: the middles of their zones
+        mine, theirs = (159, 329), (429, 212)                             # where the two stand: their feet lines
         lunging = _resting(self.stage, start + 200, 'my')[0]
         self.assertAlmostEqual(lunging[3], mine[0] + (theirs[0] - mine[0]) * 0.22)      # at the other one...
         self.assertAlmostEqual(lunging[4], mine[1] + (theirs[1] - mine[1]) * 0.22)
@@ -521,8 +521,8 @@ class StageTests(unittest.TestCase):
         self.assertEqual([what[:2] for what in (item['what'] for item in items)],
                          [('backdrop', 1.0), ('plane', 'plane bg'), ('pokemon', 'foe'), ('cel', 0), ('resting', 'my')])
         self.assertEqual([item['z'] for item in items], [-1000, 0, 45, 49, 50])       # the picture just under the Pokémon it lands on
-        self.assertEqual(items[2]['what'][3:], (429.0, 182.0, 1.62, 1.62, 0, False, 1.0, None, None, None))
-        self.assertEqual(items[3]['what'][2:10], (159.0, 277.0, 2.8, 2.8, 30, False, 128 / 255, 1))     # on the target, added
+        self.assertEqual(items[2]['what'][3:], (429.0, 212.0, 1.62, 1.62, 0, False, 1.0, None, None, None))
+        self.assertEqual(items[3]['what'][2:10], (159.0, 329.0, 2.8, 2.8, 30, False, 128 / 255, 1))     # on the target, added
         self.assertEqual((self.sound.played, front), ([], []))
         self.clock.advance(50)
         cam, items, front = self.stage.frame(self.clock())
@@ -559,9 +559,9 @@ class StageTests(unittest.TestCase):
         played = [what for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')]
         # (a Pokémon: the side, where; a picture: its number, where; and whether it is mirrored)
         self.assertEqual([(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7])) for what in played],
-                         [('pokemon', 'foe', (429.0, 182.0, 1.62, 1.62, 0, False)),    # its target's cel: the other side's, its own place
-                          ('pokemon', 'my', (159.0, 277.0, 1.62, 1.62, 0, False)),     # its user's cel: the player's, its own place
-                          ('cel', 36, (159 + 172 * 270 / 256, 277 - 74 * 95 / 128, False))])   # the leaf between, as it was made
+                         [('pokemon', 'foe', (429.0, 212.0, 1.62, 1.62, 0, False)),    # its target's cel: the other side's, its own place
+                          ('pokemon', 'my', (159.0, 329.0, 1.62, 1.62, 0, False)),     # its user's cel: the player's, its own place
+                          ('cel', 36, (340.40625, 261.359375, False))])   # the leaf, as the mapper maps it from the clip's own side   # the leaf between, as it was made
         self.assertEqual([what for what in _whats(self.stage, self.clock()) if what[0] == 'resting'], [])
         # a Move clip the other side uses is as it was: mirrored, from the other side's Pokémon
         move = _clip('move:leafblade', clip.frames, [], {36: fx_store.Cell(leaf, 96, 96)})
@@ -571,8 +571,8 @@ class StageTests(unittest.TestCase):
         self.assertEqual((mapping.user, mapping.target, mapping.mirror), ('foe', 'my', True))
         played = [what for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')]
         self.assertEqual([(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7])) for what in played],
-                         [('pokemon', 'foe', (429.0, 182.0, 1.62, 1.62, 0, False)), ('pokemon', 'my', (159.0, 277.0, 1.62, 1.62, 0, False)),
-                          ('cel', 36, (429 - 172 * 270 / 256, 182 + 74 * 95 / 128, True))])
+                         [('pokemon', 'foe', (429.0, 212.0, 1.62, 1.62, 0, False)), ('pokemon', 'my', (159.0, 329.0, 1.62, 1.62, 0, False)),
+                          ('cel', 36, (247.59375, 279.640625, True))])   # the leaf, as the mapper maps it from the clip's own side
 
     def test_a_clip_played_on_one_pokemon_shows_it_once_as_its_last_cel_says(self):
         """A move the Pokémon makes on itself (Calm Mind, Slack Off) and a common animation are played on the one
@@ -595,11 +595,11 @@ class StageTests(unittest.TestCase):
                     + [(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7]))
                        for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')])
 
-        self.assertEqual(shown(10), [('resting', 'foe'), ('pokemon', 'my', (175, 291, 1.62, 1.62, 0, False)),  # once, as the last of its two cels says
-                                     ('cel', 36, (171, 253, False))])                                      # the glow by the user's slot
+        self.assertEqual(shown(10), [('resting', 'foe'), ('pokemon', 'my', (175, 343, 1.62, 1.62, 0, False)),  # once, as the last of its two cels says
+                                     ('cel', 36, (171, 305, False))])                                      # the glow by the user's slot
         self.assertEqual(shown(60), [('resting', 'foe')])                          # its last cel hides it: the one before is not drawn
-        self.assertEqual(shown(110), [('resting', 'foe'), ('pokemon', 'my', (159, 277, 1.62, 1.62, 0, False))])   # by its own slot
-        self.assertEqual(shown(160), [('resting', 'foe'), ('cel', 36, (171, 253, False))])       # a frame without a cel of it
+        self.assertEqual(shown(110), [('resting', 'foe'), ('pokemon', 'my', (159, 329, 1.62, 1.62, 0, False))])   # by its own slot
+        self.assertEqual(shown(160), [('resting', 'foe'), ('cel', 36, (171, 305, False))])       # a frame without a cel of it
         self.assertEqual(shown(210), [('resting', 'foe'), ('resting', 'my')])      # the step over: both as they rest
 
     def test_a_move_that_lands_shakes_the_field_and_the_pokemon_struck_takes_the_move_s_colour(self):
@@ -614,7 +614,7 @@ class StageTests(unittest.TestCase):
         self.stage.struck(1.0, 'foe', None)
         cam = self.stage.camera(self.clock() + 150)
         self.assertAlmostEqual(cam['z'], 1.06)                                        # a heavy one: the camera goes in toward it
-        self.assertEqual((cam['cx'], cam['cy']), (429, 182))
+        self.assertEqual((cam['cx'], cam['cy']), (429, 212))
         self.assertEqual(self.stage.camera(start + 1500), {'x': 0.0, 'y': 0.0, 'z': 1.0, 'cx': 300, 'cy': 185})
         self.assertEqual(self.stage.blows, [])
         self.clock.advance(1000)
@@ -656,19 +656,19 @@ class StageTests(unittest.TestCase):
         image = self.stage.render(start)
         self.assertEqual(image.size(), QSize(600, 370))
         self.assertEqual((_pixel(image, 300, 300), _pixel(image, 0, 0), _pixel(image, 599, 369)), ((30, 120, 60), (0, 0, 0), (0, 0, 0)))
-        self.assertEqual((_pixel(image, 429, 182), _pixel(image, 159, 277)), ((40, 40, 255), (255, 40, 40)))
+        self.assertEqual((_pixel(image, 429, 212), _pixel(image, 159, 329)), ((40, 40, 255), (255, 40, 40)))
         self.stage.struck(1.0, 'foe', (200, 100, 50))
         self.assertEqual(_pixel(self.stage.render(start + 5), 429, 189), (200, 100, 50))         # struck: in the move's colour
         image = self.stage.render(start + 150)
-        self.assertEqual(_pixel(image, 429, 182), (200, 100, 50))
-        self.assertEqual(_pixel(image, 159, 277), (255, 40, 40))                                 # the camera is about the other one
+        self.assertEqual(_pixel(image, 429, 212), (200, 100, 50))
+        self.assertEqual(_pixel(image, 159, 329), (255, 40, 40))                                 # the camera is about the other one
         self.stage.blows, self.stage.tints = [], {}
         self.stage.play({'own': plan.SENDOUT, 'user': 'my', 'target': None, 'same': True, 'length': 600, 'color': None})
-        self.assertGreaterEqual(min(_pixel(self.stage.render(start + 5), 159, 277)), 245)         # the flash
+        self.assertGreaterEqual(min(_pixel(self.stage.render(start + 5), 159, 329)), 245)         # the flash
         self.stage.stop()
         self.stage.play({'own': plan.FAINT, 'user': 'foe', 'target': None, 'same': True, 'length': 700, 'color': None})
         self.stage.render(start + 900)
-        self.assertEqual(_pixel(self.stage.render(start + 900), 429, 182), (30, 120, 60))         # fainted: not there
+        self.assertEqual(_pixel(self.stage.render(start + 900), 429, 212), (30, 120, 60))         # fainted: not there
         self.assertEqual(self.stage.failed, 0)
 
     def test_a_picture_that_is_no_gif_is_left_to_the_window(self):
@@ -1194,11 +1194,11 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(all(window.index(ui.field) < window.index(w) for w in (ui.log, ui.cond_panel, ui.moves_title)))
         ui.change_movie(True, 'Charizard')
         ui.change_movie(False, 'Pikachu')
-        # each as big as its zone lets, at the middle of it: the player's 12 right of the zone's own (159)
+        # each as big as its zone lets, its feet on the ground: the player's 12 right of the zone's own (159)
         self.assertEqual([(side.file, side.place, round(side.scale, 4)) for side in (stage.sides['my'], stage.sides['foe'])],
-                         [('back/charizard.gif', (159, 265), round(0.9 * 232 / 172, 4)), ('pikachu.gif', (429, 170), 1.62)])
+                         [('back/charizard.gif', (159, 240), round(0.9 * 232 / 172, 4)), ('pikachu.gif', (429, 183), 1.62)])
         self.assertEqual((ui.myPivot.isHidden(), ui.foePivot.isHidden()), (True, True))
-        self.assertEqual(plates(), (106, 63, QPoint(72, 128), QPoint(354, 85), QPoint(72, 150), QPoint(354, 107), QPoint(354, 107)))
+        self.assertEqual(plates(), (81, 76, QPoint(72, 103), QPoint(354, 98), QPoint(72, 125), QPoint(354, 120), QPoint(354, 120)))
         for name, badges, caption, hp in (('my', ui.myPivotBadges, ui.myPivotCaption, ui.myPivotHP),
                                           ('foe', ui.foePivotBadges, ui.foePivotCaption, ui.foePivotHP)):
             ink_top = stage.y() + stage.sides[name].top                         # the first row the picture draws on, in the window
@@ -1208,9 +1208,9 @@ class WindowTests(unittest.TestCase):
             self.assertGreaterEqual(badges.y(), plan.PLATE_TOP, name)
         ui.fx.anim_box.setChecked(False)
         self.assertEqual((stage.isVisible(), ui.myPivotCaption.pos(), ui.foePivotCaption.pos(), ui.myPivotHP.pos(), ui.foePivotHP.pos()),
-                         (False, QPoint(72, 172), QPoint(350, 52), QPoint(72 + inset, 192 + inset), QPoint(350 + inset, 72 + inset)))
+                         (False, QPoint(72, 183), QPoint(350, 84), QPoint(72 + inset, 203 + inset), QPoint(350 + inset, 104 + inset)))
         self.assertEqual((ui.myPivot.geometry(), ui.foePivot.geometry(), ui.myPivotBadges._anchor_x, ui.foePivotBadges._anchor_x, ui.foePivotBadges._right_limit),
-                         (QRect(100, 142, 250, 250), QRect(370, 22, 250, 250), 72, 350, 458))
+                         (QRect(100, 107, 250, 250), QRect(370, 0, 250, 250), 72, 350, 458))
         ui._battle_started = True
         ui.fx.anim_box.setChecked(True)
         self.assertEqual(self.client.watching, [True])                    # a battle on the go: the client is asked

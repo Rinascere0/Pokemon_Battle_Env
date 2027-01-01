@@ -55,10 +55,10 @@
      less a shift (canvas pixels: #field lays its contents out at the fitted scale --s by its own transform, so the
      raw shift is the same piece of the scene at every size).  Held upright the widgets are blocks of their own;
      the HP row rides the caption's shift (the client's own base already has the one row between them) */
-  --arena-my-dx: -18px; --arena-my-dy: -9.1px;
-  --arena-my-px: -42.7px; --arena-my-py: -78.1px; --arena-my-hy: -76.1px;
-  --arena-foe-dx: 63.3px; --arena-foe-dy: 2.1px;
-  --arena-foe-px: 41.1px; --arena-foe-py: -26.1px; --arena-foe-hy: -24.1px;
+  --arena-my-dx: -18px; --arena-my-dy: -20.1px;
+  --arena-my-px: -42.7px; --arena-my-py: -89.1px; --arena-my-hy: -87.1px;
+  --arena-foe-dx: 63.3px; --arena-foe-dy: -29.9px;
+  --arena-foe-px: 41.1px; --arena-foe-py: -58.1px; --arena-foe-hy: -56.1px;
   --arena-plate: 212px;
   /* the tokens of client.css (:root --c-*), read in the theme's palette: what that style sheet draws with them --
      cards, panels, lines, the words of the log -- follows without a rule of its own here.  The HP bars keep the
@@ -75,11 +75,18 @@
   color: var(--arena-text);
 }
 #window.arena[data-fx="off"] {
-  --arena-my-dx: 8px; --arena-my-dy: 46.9px;
-  --arena-my-px: -42.7px; --arena-my-py: -85.1px; --arena-my-hy: -83.1px;
-  --arena-foe-dx: 74.3px; --arena-foe-dy: 90.1px;
-  --arena-foe-px: 45.1px; --arena-foe-py: -19.1px; --arena-foe-hy: -17.1px;
+  /* the sprites stand on the same line with the animations off (client.css .pivot, ui/fx_plan.py
+     ZONES['off']) as the canvas puts them on: the shifts are the ones the animations have, less where
+     the plates' own bases differ (pending issue 206) */
+  --arena-my-dx: -18px; --arena-my-dy: -20.1px;
+  --arena-my-px: -42.7px; --arena-my-py: -107.1px; --arena-my-hy: -103.1px;
+  --arena-foe-dx: 63.3px; --arena-foe-dy: -29.9px;
+  --arena-foe-px: 41.1px; --arena-foe-py: -83.1px; --arena-foe-hy: -79.1px;
 }
+/* the room's own picture is not on show under a theme with the animations off: the theme's scene is the
+   room's background, and the client's own picture stood in the middle of it (pending issue 207).  The
+   sprites are <img>s of their own, in .pivot, and stay on show */
+#window.arena[data-fx="off"] #bg > img { visibility: hidden; }
 #window.arena[data-arena-theme="obsidian"] {
   --arena-page: #091018;
   --arena-header: #101923;
@@ -118,10 +125,10 @@
 }
 #window.arena[data-arena-theme="ember"] {
   --arena-ratio: 1.38686;
-  --arena-my-dx: -11.2px; --arena-my-dy: 23px;
-  --arena-my-px: -45.9px; --arena-my-py: -37px; --arena-my-hy: -34px;
-  --arena-foe-dx: 72px; --arena-foe-dy: 20.2px;
-  --arena-foe-px: 31px; --arena-foe-py: -33.5px; --arena-foe-hy: -30.5px;
+  --arena-my-dx: -11.2px; --arena-my-dy: 12px;
+  --arena-my-px: -45.9px; --arena-my-py: -48px; --arena-my-hy: -45px;
+  --arena-foe-dx: 72px; --arena-foe-dy: -11.8px;
+  --arena-foe-px: 31px; --arena-foe-py: -65.5px; --arena-foe-hy: -62.5px;
   --arena-plate: 236px;
   --arena-page: #221812;
   --arena-header: #2f201a;
@@ -159,10 +166,11 @@
   --ar-box: 14px;
 }
 #window.arena[data-arena-theme="ember"][data-fx="off"] {
-  --arena-my-dx: 14.8px; --arena-my-dy: 79px;
-  --arena-my-px: -45.9px; --arena-my-py: -44px; --arena-my-hy: -41px;
-  --arena-foe-dx: 83px; --arena-foe-dy: 108.2px;
-  --arena-foe-px: 35px; --arena-foe-py: -26.5px; --arena-foe-hy: -23.5px;
+  /* as above: the same shifts the animations have, less the plates' own bases */
+  --arena-my-dx: -11.2px; --arena-my-dy: 12px;
+  --arena-my-px: -45.9px; --arena-my-py: -66px; --arena-my-hy: -61px;
+  --arena-foe-dx: 72px; --arena-foe-dy: -11.8px;
+  --arena-foe-px: 31px; --arena-foe-py: -90.5px; --arena-foe-hy: -85.5px;
 }
 
 /* ---- 2. a desk: the window's grid and the page ----------------------------------------------------- */

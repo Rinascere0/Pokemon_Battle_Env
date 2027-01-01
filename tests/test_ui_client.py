@@ -310,6 +310,66 @@ class ClientUIStateTests(unittest.TestCase):
                     self.assertEqual(client_ui.ask_replay_file(None), (name, snapshots))
 
 
+class KoBarOwedClearTests(unittest.TestCase):
+    """A faint HP tween cut short by the next cue keeps the clear it owed (pending issue 153):
+    cut at its end -- the bar visually empty -- the clear happens at once, so the flushed
+    "0.0%" is cleared again; cut midway the clear stays owed and the next look at a zero
+    target, or the tween the next cue drives running to its end, pays it; another Pokémon on
+    the field drops it.  The page's copy of the same logic has its own test
+    (tests/test_web_client_js.py, ``test_a_faint_bar_cut_short_keeps_the_clear_it_owed``)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_a_faint_tween_cut_at_its_end_clears_the_side_at_once(self):
+        ui = _make_ui()
+        self.addCleanup(ui.close)
+        ui._my_ko_cleared = False
+        ui.myPivotPct.setText('72.0%')
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 0.0, False,
+                                zero_finish_callback=ui._finish_my_ko_hp_anim)
+        anim = ui._hp_anim_my
+        anim.setCurrentTime(anim.duration() - 1)     # OutCubic: the bar visually empty, not finished
+        self.assertLessEqual(float(anim.currentValue()), 1e-6)
+        ui._stop_hp_anim('my', (ui.myPivotMaxHP, ui.myPivotHP, 'my'))   # the flush of the next cue
+        self.assertIsNone(ui._hp_anim_my)
+        self.assertTrue(ui._my_ko_cleared)           # the clear it owed still happened
+        self.assertEqual(ui.myPivotPct.text(), '')
+
+    def test_a_faint_tween_cut_midway_stays_owed_and_is_paid_when_the_re_driven_tween_ends(self):
+        ui = _make_ui()
+        self.addCleanup(ui.close)
+        ui._my_ko_cleared = False
+        ui._my_hp_display_perc = 1.0
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 0.0, False,
+                                zero_finish_callback=ui._finish_my_ko_hp_anim)
+        ui._hp_anim_my.setCurrentTime(1)             # barely begun: the bar visibly up
+        ui._stop_hp_anim('my')
+        self.assertIsNotNone(ui._my_ko_pending)      # the clear is still owed
+        self.assertFalse(ui._my_ko_cleared)
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 0.0, False,
+                                zero_finish_callback=ui._finish_my_ko_hp_anim)
+        anim = ui._hp_anim_my
+        self.assertIsNotNone(anim)
+        anim.setCurrentTime(anim.duration())
+        self.assertTrue(ui._my_ko_cleared)           # paid as the re-driven tween ran to its end
+        self.assertIsNone(ui._my_ko_pending)
+        self.assertIsNone(ui._hp_anim_my)
+
+    def test_another_pokemon_on_the_field_drops_the_owed_clear(self):
+        ui = _make_ui()
+        self.addCleanup(ui.close)
+        ui._my_hp_display_perc = 1.0
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 0.0, False,
+                                zero_finish_callback=ui._finish_my_ko_hp_anim)
+        ui._hp_anim_my.setCurrentTime(1)
+        ui._stop_hp_anim('my')
+        self.assertIsNotNone(ui._my_ko_pending)
+        ui._update_pivot_hp_bar('my', ui.myPivotMaxHP, ui.myPivotHP, 1.0, True)
+        self.assertIsNone(ui._my_ko_pending)
+
+
 class BattleSetupFlowTests(unittest.TestCase):
     """The window asks for the setup before a local battle and starts the battle from
     it: the team, and how strong the opponent is (UI_UX_REVIEW.md, items 11 and 12)."""
@@ -1036,9 +1096,10 @@ class BattleControlsTests(unittest.TestCase):
             self.assertIs(widget.parent(), ui.field, widget.objectName())
         for name in ('myPivot', 'foePivot', 'myPivotBadges', 'foePivotBadges', 'myPivotHP', 'foePivotHP'):
             self.assertIs(getattr(ui, name).parent(), ui.field, name)
-        # the HP bar stands 2 within its track and is at most 96 wide of the track's 150 (the percentage beside it)
+        # the HP bar stands 2 within its track and is at most 96 wide of the track's 150 (the percentage beside it);
+        # the tracks stand where the plates do over the feet line (ui/fx_plan.py PLATES['off'], pending issue 206)
         self.assertEqual((ui.myPivotHP.geometry().getRect(), ui.foePivotHP.geometry().getRect()),
-                         ((74, 194, 96, 12), (352, 74, 96, 12)))
+                         ((74, 205, 96, 12), (352, 106, 96, 12)))
         # the toolbar: what the battle is, the round, what is asked for, and at its right the figure of the menu
         self.assertEqual([getattr(ui, name).geometry().getRect() for name in (
             'mode_label', 'round_label', 'prompt_label', 'more_button')], [(16, 0, 150, 40), (170, 7, 120, 26), (300, 6, 440, 28), (1088, 6, 28, 28)])

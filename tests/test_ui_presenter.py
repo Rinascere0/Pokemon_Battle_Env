@@ -104,6 +104,7 @@ def fixture(sample):
 # nowhere (nothing was asked).  A window that comes to a battle in its middle -- a page reloaded after it answered --
 # had its moves, powers and slots lit the same way.  Now nothing is lit until the seat is asked.
 DECLARED_ROWS, DECLARED_READINGS = 15, 90         # the first three messages of each of the five samples: measured
+DECLARED_OVER_ROWS, DECLARED_OVER_READINGS = 6, 6    # the message where each battle of the samples decided: measured
 
 
 def not_lit_before_the_lead_asked(shown):
@@ -114,12 +115,25 @@ def not_lit_before_the_lead_asked(shown):
     return [('switch[%d][0]' % k, False, True) for k in range(len(shown['switch'])) if shown['switch'][k][0] is True]
 
 
+def the_buttons_wait_for_the_end(shown):
+    """``(where, said, read)`` of the difference pending issue 118 declares at a message where the fixture says the
+    battle over (``flags``) but its ``action_required`` is not the End -- the last lines were still on show, and
+    clicking Replay there cut the beat short: the fixture has Rematch lit, the window now keeps its lock until the
+    End comes.  Surrender stays off on both sides, and the fixture leaves Replay to the window, as the reading
+    does now (``NOT_SETTLED``)."""
+    if shown['buttons'] is F.NOT_SETTLED or not shown['flags'][1] or shown['action_required'] == Signal.End:
+        return []
+    return [('buttons[0]', False, True)] if shown['buttons'][0] is True else []
+
+
 def as_declared(shown):
     """The fixture's reading with the declared differences applied (what the window shows now for that message)."""
     expected = copy.deepcopy(shown)
     if shown['action_required'] is False:
         for slot in expected['switch']:
             slot[0] = False
+    if the_buttons_wait_for_the_end(shown):
+        expected['buttons'] = [False, False, False]
     for slot in expected['switch']:
         slot[2] = slot_colour_as_designed(slot)
     return expected
@@ -166,7 +180,7 @@ class TheFixtures(unittest.TestCase):
                 view = presenter.feed(row['msg']['state'], shown['action_required'], me=head['name'])
                 json.dumps(view)                               # it can be written as JSON
                 said = F.shown(view, shown['action_required'], memory, head['power_words'])
-                declared = not_lit_before_the_lead_asked(shown)
+                declared = not_lit_before_the_lead_asked(shown) + the_buttons_wait_for_the_end(shown)
                 # ... with the colours of the slots' HP bars as the fixture has them (they are looked at apart, below)
                 before = copy.deepcopy(said)
                 for slot, had in zip(before['switch'], shown['switch']):
@@ -178,8 +192,10 @@ class TheFixtures(unittest.TestCase):
                 self.assertEqual(F.hp_call_gaps(view, shown['hp_calls']), [], where)
                 messages += 1
         self.assertGreater(messages, 900)                     # five samples, 184 to 368 messages each
-        # the allowance is what was measured and no more: the first three messages of the five samples, six slots each
-        self.assertEqual((rows_declared, readings), (DECLARED_ROWS, DECLARED_READINGS))
+        # the allowance is what was measured and no more: the first three messages of the five samples, six slots
+        # each (PR #92), and the message where each battle of the samples decided (pending issue 118)
+        self.assertEqual((rows_declared, readings),
+                         (DECLARED_ROWS + DECLARED_OVER_ROWS, DECLARED_READINGS + DECLARED_OVER_READINGS))
 
 
 class ByHand(unittest.TestCase):
@@ -367,6 +383,15 @@ class ByHand(unittest.TestCase):
         only = p.feed(_state(loser='BJK'), Signal.End, replay_only=True)
         self.assertEqual((only['flags'], only['ended'], only['buttons']), (asked['flags'], True, {
             'surrender': False, 'rematch': False, 'replay': True}))
+        p.reset()
+        # a battle that has decided but has not said it is done yet: the last lines are on show, the
+        # window reads as over, and Rematch and Replay wait for the End (pending issue 118)
+        decided = p.feed(_state(loser='Raichu'), None)
+        self.assertEqual((decided['ended'], decided['flags']['over'], decided['buttons']), (
+            True, True, {'surrender': False, 'rematch': False, 'replay': False}))
+        done = p.feed(_state(loser='Raichu'), Signal.End)
+        self.assertEqual((done['ended'], done['buttons']), (
+            True, {'surrender': False, 'rematch': True, 'replay': True}))
 
     def test_the_prompt_follows_the_replay_the_result_and_what_is_asked(self):
         p = Presenter()
@@ -460,7 +485,8 @@ class ByHand(unittest.TestCase):
         self.assertEqual(Presenter().feed(state, Signal.Move)['switch'][0]['lock'], '')     # nobody to send in
         state = _state(loser='Satoshi')
         state['my_team']['masks']['switch'] = False
-        self.assertEqual(Presenter().feed(state, Signal.Move)['switch'][0]['lock'], '')     # the battle is over
+        self.assertEqual(Presenter().feed(state, Signal.End)['switch'][0]['lock'], '')      # the battle is over
+        self.assertEqual(Presenter().feed(state, None)['switch'][0]['lock'], '')            # decided, not done yet
 
     def test_the_other_side_s_badges_are_the_other_side_s_and_the_pictures_are_named_by_the_keys(self):
         """The row under the other side's badges counts only what the public history gives (the information
@@ -732,15 +758,19 @@ class TheWindow(unittest.TestCase):
                         continue
                     reading = dict(F.read_window(ui), hp_calls=calls[before:])
                     self.assertEqual(reading, as_declared(row['shown']), where)
-                    rows_declared, readings = (rows_declared + bool(not_lit_before_the_lead_asked(row['shown'])),
-                                               readings + len(not_lit_before_the_lead_asked(row['shown'])))
+                    rows_declared, readings = (
+                        rows_declared + bool(not_lit_before_the_lead_asked(row['shown'])
+                                             + the_buttons_wait_for_the_end(row['shown'])),
+                        readings + len(not_lit_before_the_lead_asked(row['shown'])
+                                       + the_buttons_wait_for_the_end(row['shown'])))
                     self.assertTrue(F.settle(self.app, ui), where)
                     self.assertEqual(F.read_bars(ui), bars_as_designed(row['bars']), where)   # the colours as the design has them
             finally:
                 ui.close()
                 self.app.processEvents()
         # the allowance is what was measured and no more (as in TheFixtures)
-        self.assertEqual((rows_declared, readings), (DECLARED_ROWS, DECLARED_READINGS))
+        self.assertEqual((rows_declared, readings),
+                         (DECLARED_ROWS + DECLARED_OVER_ROWS, DECLARED_READINGS + DECLARED_OVER_READINGS))
 
     def test_a_message_that_cannot_be_computed_changes_nothing(self):
         """The one difference batch 4f-2 declares: a move the table of moves does not have makes the window of

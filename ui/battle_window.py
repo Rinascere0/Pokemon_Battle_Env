@@ -9,7 +9,7 @@ from datetime import datetime
 from PyQt5 import QtWidgets
 from PyQt5.QtNetwork import QTcpSocket
 
-from ui.dialogs import setup_theme
+from ui.dialogs import setup_theme, team_art
 from ui.dialogs.login_diag import LoginDialog
 from ui.dialogs.team_selection import TeamSelectionDialog
 from session import replay
@@ -83,6 +83,16 @@ icon_path = path + 'icon/'
 # The battle backdrops of a new window come out of resource/assets/bg/ at random;
 # secrets keeps the pick off the engine's random sequence.
 _BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
+
+
+def _mini_sprite(name, picture):
+    """The sprite file a thumbnail row shows: the form's own, else its species'
+    (pending issue 142).  The foe's entries carry no name (the view model has none):
+    their picture already is the file's name, and it round-trips the same rule."""
+    base = (name if name is not None else picture[:-4]).replace(' ', '-').lower()
+    if '-' in base and not os.path.isfile(pkm_path + base + '.gif'):
+        base = base.rsplit('-', 1)[0]
+    return pkm_path + base + '.gif'
 
 
 def random_backdrop():
@@ -487,6 +497,8 @@ class Client_UI(QWidget):
         self._stop_hp_anim('foe')
         self._my_ko_cleared = True
         self._foe_ko_cleared = True
+        self._my_ko_pending = None
+        self._foe_ko_pending = None
         self._my_hp_display_perc = 1.0
         self._foe_hp_display_perc = 1.0
         self._presenter.reset_field()        # nothing was on the field at the last message
@@ -772,14 +784,20 @@ class Client_UI(QWidget):
         self._set_power(self.z_move, False, False)
         self._set_power(self.mega, False, False)
 
-    def change_movie(self, back, name):
+    def _sprite_file(self, name, back):
+        """The sprite file of ``name`` under ``pkm_path``: a form without a sprite of its own
+        (Gastrodon-East) gets that of its species (pending issue 142), as the setup dialog's
+        preview resolves it (``team_art.sprite_path``)."""
         mv_name = name.replace(' ', '-').lower() + '.gif'
-        if back:
-            movie = self.myPivot.movie()
-            file_name = pkm_path + 'back/' + mv_name
-        else:
-            movie = self.foePivot.movie()
-            file_name = pkm_path + mv_name
+        file_name = pkm_path + ('back/' if back else '') + mv_name
+        if not os.path.isfile(file_name) and '-' in name:
+            mv_name = name.rsplit('-', 1)[0].replace(' ', '-').lower() + '.gif'
+            file_name = pkm_path + ('back/' if back else '') + mv_name
+        return mv_name, file_name
+
+    def change_movie(self, back, name):
+        mv_name, file_name = self._sprite_file(name, back)
+        movie = self.myPivot.movie() if back else self.foePivot.movie()
         if self.fx is not None:                # the stage shows it too (ui/fx_player.py)
             self.fx.sprite('my' if back else 'foe', '' if name == 'none' else mv_name)
 
@@ -1007,6 +1025,7 @@ class Client_UI(QWidget):
 
         self.myPivot = QLabel(field)
         self.myPivot.setGeometry(*zones['my'])
+        self.myPivot.setAlignment(Qt.AlignBottom | Qt.AlignHCenter)   # the feet on the box's line (issue 206)
         self.myPivot.setMovie(QMovie())
 
         self.myPivotCaption = _make_field_caption(field)
@@ -1035,6 +1054,7 @@ class Client_UI(QWidget):
 
         self.foePivot = QLabel(field)
         self.foePivot.setGeometry(*zones['foe'])
+        self.foePivot.setAlignment(Qt.AlignBottom | Qt.AlignHCenter)  # the feet on the box's line (issue 206)
         self.foePivot.setMovie(QMovie())
 
         self.foePivotCaption = _make_field_caption(field)
@@ -1166,6 +1186,8 @@ class Client_UI(QWidget):
         self._hp_anim_foe = None
         self._my_ko_cleared = True
         self._foe_ko_cleared = True
+        self._my_ko_pending = None
+        self._foe_ko_pending = None
         self._my_hp_display_perc = 1.0
         self._foe_hp_display_perc = 1.0
 
@@ -1403,6 +1425,7 @@ class Client_UI(QWidget):
         disp_attr = '_my_hp_display_perc' if side == 'my' else '_foe_hp_display_perc'
         anim_attr = '_hp_anim_my' if side == 'my' else '_hp_anim_foe'
         anim = getattr(self, anim_attr)
+        ko = getattr(anim, '_ko_clear', None)
         if anim is not None:
             cv = anim.currentValue()
             if cv is not None:
@@ -1418,9 +1441,18 @@ class Client_UI(QWidget):
             p = max(0.0, min(1.0, float(getattr(self, disp_attr))))
             r, g, b = self._hp_zone_rgb(p)
             self._hp_apply_bar(side, max_hp_bar, hp_bar, p, r, g, b, update_pct_label=True)
+        if ko is not None:
+            # a faint tween cut short keeps the clear it owed (issue 153): at its end — the bar
+            # visually empty — the clear happens at once; midway it stays owed and the next
+            # look at a zero target pays it
+            if getattr(self, disp_attr) <= 1e-6:
+                ko()
+            else:
+                setattr(self, '_my_ko_pending' if side == 'my' else '_foe_ko_pending', ko)
 
     def _finish_my_ko_hp_anim(self):
         self._stop_hp_anim('my')
+        self._my_ko_pending = None
         self._my_hp_display_perc = 0.0
         self.chg_pivot_signal.emit(True, 'none')
         self.myPivotMaxHP.setText('')
@@ -1435,6 +1467,7 @@ class Client_UI(QWidget):
 
     def _finish_foe_ko_hp_anim(self):
         self._stop_hp_anim('foe')
+        self._foe_ko_pending = None
         self._foe_hp_display_perc = 0.0
         self.chg_pivot_signal.emit(False, 'none')
         self.foePivot.setToolTip('')
@@ -1450,10 +1483,12 @@ class Client_UI(QWidget):
     def _update_pivot_hp_bar(self, side, max_HP_bar, HP_bar, target_perc, identity_changed,
                               zero_finish_callback=None):
         disp_attr = '_my_hp_display_perc' if side == 'my' else '_foe_hp_display_perc'
+        pend_attr = '_my_ko_pending' if side == 'my' else '_foe_ko_pending'
         target_perc = max(0.0, min(1.0, float(target_perc)))
 
         if identity_changed:
             self._stop_hp_anim(side)
+            setattr(self, pend_attr, None)      # another Pokémon: the old clear is not owed any more
             setattr(self, disp_attr, target_perc)
             r, g, b = self._hp_zone_rgb(target_perc)
             self._hp_apply_bar(side, max_HP_bar, HP_bar, target_perc, r, g, b, update_pct_label=True)
@@ -1464,6 +1499,10 @@ class Client_UI(QWidget):
         if abs(start_perc - target_perc) < 1e-6:
             if zero_finish_callback is not None and target_perc <= 1e-9:
                 zero_finish_callback()
+            elif target_perc <= 1e-9 and getattr(self, pend_attr) is not None:
+                ko = getattr(self, pend_attr)   # an interrupted faint tween left it owed (issue 153)
+                setattr(self, pend_attr, None)
+                ko()
             return
 
         r0, g0, b0 = self._hp_zone_rgb(start_perc)
@@ -1495,6 +1534,7 @@ class Client_UI(QWidget):
 
         def on_finished():
             setattr(self, anim_attr, None)
+            setattr(self, pend_attr, None)
             setattr(self, disp_attr, target_perc)
             r, g, b = self._hp_zone_rgb(target_perc)
             self._hp_apply_bar(side, max_HP_bar, HP_bar, target_perc, r, g, b, update_pct_label=True)
@@ -1504,6 +1544,8 @@ class Client_UI(QWidget):
 
         anim.valueChanged.connect(on_value)
         anim.finished.connect(on_finished)
+        if zero_finish_callback is not None and target_perc <= 1e-9:
+            anim._ko_clear = zero_finish_callback   # the tween carries its clear (issue 153)
         anim.start()
         setattr(self, anim_attr, anim)
 
@@ -1589,6 +1631,7 @@ class Client_UI(QWidget):
                     )
         else:
             self._stop_hp_anim('my')
+            self._my_ko_pending = None          # the side is gone: nothing is owed any more
             self.z_mask = [False for _ in range(4)]
             self.chg_pivot_signal.emit(True, 'none')
             self.myPivotMaxHP.setText('')
@@ -1635,6 +1678,7 @@ class Client_UI(QWidget):
                     )
         else:
             self._stop_hp_anim('foe')
+            self._foe_ko_pending = None         # the side is gone: nothing is owed any more
             self.chg_pivot_signal.emit(False, 'none')
             self.foePivot.setToolTip('')
             self.foePivotMaxHP.setText('')
@@ -1688,7 +1732,8 @@ class Client_UI(QWidget):
             pkm_switch.setToolTip(slot['tip'])
             pkm_switch.set_card(slot['hp'], slot['colour'], slot['faint'], my['alive'] and slot['on_field'],
                                 slot['status'], slot['lock'])
-            pkm_switch.setIcon(QIcon(icon_path + slot['picture']))
+            icon = team_art.mini_icon(slot['name'])
+            pkm_switch.setIcon(QIcon(icon) if icon is not None else QIcon())
 
         if my_pivot_alive and not ended:
             self.pkm_switch[my_field_key[0]].setEnabled(False)
@@ -1711,7 +1756,7 @@ class Client_UI(QWidget):
         for i, one in enumerate(view['team']):
             self.setBold(self.pkm_switch[i], False)
             _set_switch_slot_text(self.pkm_switch[i], one['name'], one['hp_line'])
-            pixmap = QPixmap(pkm_path + one['picture'])
+            pixmap = QPixmap(_mini_sprite(one['name'], one['picture']))
             if one['faint']:
                 pixmap = self.get_faint_pkm_mini(pixmap)
             self.mypkm_mini[i].setPixmap(pixmap)
@@ -1720,7 +1765,7 @@ class Client_UI(QWidget):
 
         # show foe mini team
         for i, one in enumerate(view['foe_team']):
-            pixmap = QPixmap(pkm_path + one['picture'])
+            pixmap = QPixmap(_mini_sprite(None, one['picture']))
             if one['faint']:
                 pixmap = self.get_faint_pkm_mini(pixmap)
             self.foepkm_mini[i].setPixmap(pixmap)
