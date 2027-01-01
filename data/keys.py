@@ -11,6 +11,19 @@ def pkm_to_key(pkm):
     return pkm.replace(' ', '').replace('-', '').replace('’','').lower()
 
 
+# the small icons are filed without the dots, apostrophes, colons and percent signs of the display
+# names (mrmime.png, typenull.png, zygarde10.png), and Flabébé's é is spelled e (flabebe.png)
+_ICON_SIGNS = re.compile(r"[.':%]+")
+_ACCENT = str.maketrans({'é': 'e', 'É': 'E'})
+
+
+def icon_key(pkm):
+    """The key a small icon of ``pkm`` is filed under in ``icon.zip`` (pending issue 99):
+    ``pkm_to_key`` of the name with the punctuation of the display names gone and the accented
+    letters ASCII-folded.  Not the dex key: the legacy AI reads the dex through ``pkm_to_key``."""
+    return _ICON_SIGNS.sub('', pkm_to_key(pkm).translate(_ACCENT))
+
+
 # the key of a species in data/pokedex.py: ASCII-folded, lower-cased, letters and digits only
 _DEX_KEY = re.compile(r'[^a-z0-9]+')
 # data/pokedex.py spells pokestarufo2's display name 'Pokestar UFO-ex'

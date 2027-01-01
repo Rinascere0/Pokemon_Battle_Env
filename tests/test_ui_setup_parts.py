@@ -217,6 +217,11 @@ class ArtTests(unittest.TestCase):
             self.assertLessEqual(max(icon.width(), icon.height()), 48, name)
         self.assertIsNone(team_art.mini_icon('Not a Pokemon'))
         self.assertIs(team_art.mini_icon('Tapu Lele'), team_art.mini_icon('Tapu Lele'))   # read once
+        gastrodon = team_art.mini_icon('Gastrodon')
+        east = team_art.mini_icon('Gastrodon-East')     # a form without an icon of its own gets its species'
+        self.assertIsNotNone(east)
+        self.assertTrue(east.toImage().pixelColor(1, 1) == gastrodon.toImage().pixelColor(1, 1))
+        self.assertIsNone(team_art.mini_icon('Mr. Mime'))   # mrmime.png is a 404 page in the zip (98)
 
     def test_a_placeholder_is_transparent_but_not_blank(self):
         placeholder = team_art.placeholder(56)

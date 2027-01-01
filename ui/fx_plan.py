@@ -59,16 +59,21 @@ BLEED = 12                         # the stage is this much larger than the back
 # the right (Client_UI.init_ui; the web's client.css .field-backdrop)
 FIELD_AT = (0, 12)
 # where the sprites stand with the animations off and on (the web's client.css: #myPivot, #foePivot,
-# [data-fx="on"]), in the window's coordinates: left, top, width, height.  On, the player's zone is where the
-# plates over its Pokémon start at the round badge's left edge (72), 232 wide and no wider (the user's words of
-# 2026-12-06 and 2026-12-07).
-ZONES = {'off': {'my': (100, 142, 250, 250), 'foe': (370, 22, 250, 250)},
+# [data-fx="on"]), in the window's coordinates: left, top, width, height.  Off, the box's bottom edge is
+# the line the static pictures stand on -- my feet at 353, the other side's at 244 of the field (the
+# picture's ground, 342 and 232 of its 370; pending issue 206): the sprite is pressed to the box's bottom
+# (the page's .pivot align-items, the window's Side.layout) and keeps 4/6 px of the picture's own bottom
+# edge.  On, the player's zone is where the plates over its Pokémon start at the round badge's left edge
+# (72), 232 wide and no wider (the user's words of 2026-12-06 and 2026-12-07).
+ZONES = {'off': {'my': (100, 107, 250, 250), 'foe': (370, 0, 250, 250)},
          'on': {'my': (43, 160, 232, 234), 'foe': (326, 69, 206, 226)}}
-# where the plates of a Pokémon on the field stand (its badges, its name, its HP bar: left, top).  While the
-# battle is animated they stand right over what is drawn of it (plate_tops, once its sprite is read: the tops
-# here are where client.css has them until then); the player's start at the round badge's left edge in both.
-PLATES = {'off': {'my': {'badges': (72, 150), 'caption': (72, 172), 'hp': (72, 192)},
-                  'foe': {'badges': (350, 30), 'caption': (350, 52), 'hp': (350, 72)}},
+# where the plates of a Pokémon on the field stand (its badges, its name, its HP bar: left, top).  Off,
+# they hug a picture 150/140 px high over the feet line (the HP track's top at the picture's top, as they
+# did at the zone's middle).  While the battle is animated they stand right over what is drawn of it
+# (plate_tops, once its sprite is read: the tops here are where client.css has them until then); the
+# player's start at the round badge's left edge in both.
+PLATES = {'off': {'my': {'badges': (72, 161), 'caption': (72, 183), 'hp': (72, 203)},
+                  'foe': {'badges': (350, 62), 'caption': (350, 84), 'hp': (350, 104)}},
           'on': {'my': {'badges': (72, 143), 'caption': (72, 165), 'hp': (72, 187)},
                  'foe': {'badges': (354, 37), 'caption': (354, 59), 'hp': (354, 81)}}}
 # where the badges of a Pokémon on the field start, how wide they may grow, and where they must end
@@ -310,14 +315,15 @@ def fit(zone_w, zone_h, w, h):
     return min(SPRITE_SCALE, ZONE_SHARE * zone_w / max(w, 1), ZONE_SHARE * zone_h / max(h, 1))
 
 
-# Where a Pokémon's feet stand while the stage of a phone's page draws it (web/fx.js Stage, the user's word
-# of 2026-12-21: the small ones stood in the middle of the air): the zone's bottom edge less an inset.  On
-# its side the zones are the field's own boxes (client.css [data-fx="on"], scaled with the field) and the
-# insets put the feet on the picture's ground (342 and 232 of the field's 370); held upright they are the
-# grid's rows, and the feet keep to the line the static pictures stand on (client.css
-# [data-layout="tall"] .pivot, the same inset).  A desk draws with None of these: there the Pokémon keeps
-# the middle of its zone, which a theme's scene and plates are tuned to.
-FEET_INSETS = {'wide': {'my': 52, 'foe': 63}, 'tall': {'my': 4, 'foe': 6}}
+# Where a Pokémon's feet stand while the stage draws it (web/fx.js Stage, the user's word of 2026-12-21:
+# the small ones stood in the middle of the air): the zone's bottom edge less an inset.  On its side the
+# zones are the field's own boxes (client.css [data-fx="on"], scaled with the field) and the insets put
+# the feet on the picture's ground (342 and 232 of the field's 370); held upright they are the grid's
+# rows, and the feet keep to the line the static pictures stand on (client.css [data-layout="tall"]
+# .pivot, the same inset).  A desk draws with the same line: the insets put the feet on the picture's
+# ground there too (2027-01-01, pending issue 206; a theme's scene and its shifts are retuned with it).
+FEET_INSETS = {'wide': {'my': 52, 'foe': 63}, 'tall': {'my': 4, 'foe': 6},
+               'desktop': {'my': 41, 'foe': 51}}
 
 
 def feet_of(zone, layout, side):

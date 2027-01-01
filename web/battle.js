@@ -1122,7 +1122,9 @@
     var room = shown ? Math.min(this.prompt_label.offsetWidth || 270, 270) : 270;
     while (true) {
       this.prompt_label.style.fontSize = U.ptPx(pt) + 'px';
-      if (U.measure(prompt.text, U.fontOf(this.prompt_label)) + 22 <= room || pt <= 7) break;
+      // six points is the floor (pending issue 146: seven still overflowed at 320 CSS px); below it
+      // the style sheet's ellipsis takes over instead of the window scrolling sideways
+      if (U.measure(prompt.text, U.fontOf(this.prompt_label)) + 22 <= room || pt <= 6) break;
       pt -= 0.5;
     }
     this._prompt_pt = pt;
@@ -1485,8 +1487,12 @@
       U.setTip(slot_button, slot.tip);
       this._style_slot(slot_button, slot.colour);
       this._slot_card(i, slot);
-      var icon = 'assets/icon/' + slot.picture;
-      if (this.slot_icon[i].getAttribute('src') !== icon) this.slot_icon[i].setAttribute('src', icon);
+      // the server leaves the picture empty when the assets have no icon for the name (a form
+      // gets its species' icon there, an entry that is not a picture none: pending issue 100)
+      var icon = slot.picture ? 'assets/icon/' + slot.picture : '';
+      if (icon) {
+        if (this.slot_icon[i].getAttribute('src') !== icon) this.slot_icon[i].setAttribute('src', icon);
+      } else if (this.slot_icon[i].hasAttribute('src')) this.slot_icon[i].removeAttribute('src');
     }
 
     for (i = 0; i < this.pkm_switch.length; i++) this.pkm_switch[i].classList.remove('active');

@@ -1096,9 +1096,10 @@ class BattleControlsTests(unittest.TestCase):
             self.assertIs(widget.parent(), ui.field, widget.objectName())
         for name in ('myPivot', 'foePivot', 'myPivotBadges', 'foePivotBadges', 'myPivotHP', 'foePivotHP'):
             self.assertIs(getattr(ui, name).parent(), ui.field, name)
-        # the HP bar stands 2 within its track and is at most 96 wide of the track's 150 (the percentage beside it)
+        # the HP bar stands 2 within its track and is at most 96 wide of the track's 150 (the percentage beside it);
+        # the tracks stand where the plates do over the feet line (ui/fx_plan.py PLATES['off'], pending issue 206)
         self.assertEqual((ui.myPivotHP.geometry().getRect(), ui.foePivotHP.geometry().getRect()),
-                         ((74, 194, 96, 12), (352, 74, 96, 12)))
+                         ((74, 205, 96, 12), (352, 106, 96, 12)))
         # the toolbar: what the battle is, the round, what is asked for, and at its right the figure of the menu
         self.assertEqual([getattr(ui, name).geometry().getRect() for name in (
             'mode_label', 'round_label', 'prompt_label', 'more_button')], [(16, 0, 150, 40), (170, 7, 120, 26), (300, 6, 440, 28), (1088, 6, 28, 28)])

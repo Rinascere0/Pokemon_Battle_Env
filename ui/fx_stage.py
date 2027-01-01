@@ -95,21 +95,25 @@ class Stage(QWidget):
 
     def layout(self, zones):
         """Where each Pokémon may stand (``fx_plan.ZONES``: its pivot's box, in the window's coordinates), said
-        in the stage's own: the stage stands where the backdrop's box does (``fx_plan.FIELD_AT``)."""
+        in the stage's own: the stage stands where the backdrop's box does (``fx_plan.FIELD_AT``).  The window
+        is the desk's layout: the feet keep to the picture's ground (``feet_of``, pending issue 206), as the
+        page's stage does on a desk."""
         self.at = (self.x(), self.y())
         for name, side in self.sides.items():
             side.zone = (zones[name][0] - self.at[0], zones[name][1] - self.at[1], zones[name][2], zones[name][3])
-            side.place = (plan.js_round(side.zone[0] + side.zone[2] / 2), plan.js_round(side.zone[1] + side.zone[3] / 2))
+            side.feet = plan.feet_of(side.zone, 'desktop', name)
+            side.place = plan.place_of(side.zone, None, 0, 1)     # the middle, as the page's stage says first
         self.fit()
 
     def fit(self):
         """How big each side's Pokémon is shown, and where what is drawn of it starts: the sprite's box about the
         place, less the rows it has over its top-most pixel; a file that is no GIF is the window's own picture of
-        it (its label's movie), its size as it is, over the middle of the zone."""
+        it (its label's movie), its size as it is, over the line its feet keep to."""
         for name, side in self.sides.items():
             side.scale = plan.fit(side.zone[2], side.zone[3], side.sprite.width, side.sprite.height) if side.sprite else 1
             side.top = None
             if side.sprite is not None:
+                side.place = plan.place_of(side.zone, side.feet, side.sprite.height, side.scale)
                 ink_top = getattr(side.sprite, 'top', None)       # not set: the picture is drawn from its first row on
                 side.top = side.place[1] + ((ink_top or 0) - side.sprite.height / 2) * side.scale
             elif side.file:
@@ -117,6 +121,7 @@ class Stage(QWidget):
                 movie = label.movie() if label is not None else None
                 image = movie.currentImage() if movie is not None else None
                 if image is not None and not image.isNull():
+                    side.place = plan.place_of(side.zone, side.feet, image.height(), 1)
                     side.top = side.place[1] - image.height() / 2
         if self.fitted is not None:
             self.fitted()
