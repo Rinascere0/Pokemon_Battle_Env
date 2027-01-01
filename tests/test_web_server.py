@@ -2007,18 +2007,20 @@ class OnlineGatewayTests(unittest.TestCase):
         self.assertEqual(self._login(client), {'kind': 'open'})
         login = protocol.login(2, 'alice', 'pw', 'RANDOM')
         self.assertTrue(self.game.said_frame_within(login))
-        # told no battle yet, and asked for nothing: what the page sends goes nowhere
+        # told no battle yet: a rematch is kept for the moment the battle is named (pending issue 170), an
+        # answer goes nowhere, a second login changes nothing
         for message in ({'kind': 'action', 'type': 1, 'item': 2}, {'kind': 'rematch', 'team': 'PRESET|3'},
                         {'kind': 'login', 'username': 'mallory', 'password': 'x', 'team': 'RANDOM'}):
             client.send(message)
-        self.assertIsNone(client.recv(0.5))                         # a second login changes nothing either
+        self.assertIsNone(client.recv(0.5))
         self.assertEqual(self.game.frames(), [login])
-        # told its battle and asked for its move: what the page sends names the battle, and an answer the request
-        # -- the page does not know its number, the gateway does
+        # told its battle: what was kept is handed in (the rematch), and what the page sends names the battle,
+        # an answer the request -- the page does not know its number, the gateway does
         self.game.say_frame(protocol.hello(1, 0),
                             {'type': 'request', 'seq': 1, 'request': {'id': 5, 'kind': 'move'},
                              'legal': {'moves': []}, 'state': {'round': 1}})
         self.assertEqual(client.recv(10)['action_required'], 1)
+        kept = {'type': 'rematch', 'game': 1, 'team': 'PRESET|3'}
         client.send({'kind': 'action', 'type': 1, 'item': 2})
         client.send({'kind': 'action', 'type': 4, 'item': 5})
         client.send({'kind': 'surrender'})
@@ -2027,7 +2029,7 @@ class OnlineGatewayTests(unittest.TestCase):
         self.assertTrue(self.game.said_frame_within(last))
         time.sleep(0.1)
         first = {'type': 'answer', 'game': 1, 'request': 5, 'action': {'type': 1, 'item': 2}}
-        self.assertEqual(self.game.frames(), [login, first, dict(first, action={'type': 4, 'item': 5}),
+        self.assertEqual(self.game.frames(), [login, kept, first, dict(first, action={'type': 4, 'item': 5}),
                                               {'type': 'surrender', 'game': 1}, last])
         # what is not a move as the page sends one is not written (the game server reads nothing but JSON since
         # the online protocol's second version, so no frame can carry code: the page's own checks stood before)
@@ -2041,7 +2043,7 @@ class OnlineGatewayTests(unittest.TestCase):
                         {'kind': 'rematch', 'team': ['x']}, {'kind': 'nope'}, 'action', [1]):
             client.send(message)
         self.assertIsNone(client.recv(0.5))                        # refused without a word
-        self.assertEqual(len(self.game.frames()), 5)
+        self.assertEqual(len(self.game.frames()), 6)
         # a rematch without a team is the random team, as Client.request_rematch_online sends it
         client.send({'kind': 'rematch'})
         client.send({'kind': 'rematch', 'team': None})
@@ -2078,6 +2080,26 @@ class OnlineGatewayTests(unittest.TestCase):
         self.assertEqual(self.game.frames()[1:], [gave_up])          # once
         client.send({'kind': 'surrender'})                           # from now on as any other
         self.assertTrue(_until(lambda: len(self.game.frames()) == 3, 10))
+        client.close()
+
+    def test_a_rematch_asked_for_before_the_battle_is_named_is_kept(self):
+        """A page that comes back is told its battle at the end of what it is given again (``resume``).  A
+        rematch it asks for meanwhile is handed in then, as its giving up is -- it used to be dropped
+        without a word, and the rematch of a page that had just come back did nothing (pending issue 170).
+        One asked for by a page that has only logged in is kept the same way: the server ignores a rematch
+        for a battle that has not ended."""
+        client = WsClient(self.web.port, ONLINE)
+        self.assertEqual(self._login(client), {'kind': 'open'})
+        login = protocol.login(2, 'alice', 'pw', 'RANDOM')
+        self.assertTrue(self.game.said_frame_within(login))
+        self.game.say_frame({'type': 'events', 'seq': 1, 'state': {'round': 1}, 'log': 'Round 1'})
+        self.assertEqual(client.recv(10)['kind'], 'game')
+        client.send({'kind': 'rematch', 'team': 'PRESET|3'})
+        self.assertIsNone(client.recv(0.3))
+        self.assertEqual(self.game.frames(), [login])                # the battle is not named yet
+        self.game.say_frame(protocol.resume(1, 0, 1, None, False, {'round': 1}))
+        rematch = {'type': 'rematch', 'game': 1, 'team': 'PRESET|3'}
+        self.assertTrue(self.game.said_frame_within(rematch))
         client.close()
 
     def test_what_is_refused_before_the_game_server_hears_of_it(self):

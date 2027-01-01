@@ -619,6 +619,7 @@ class OnlineLink(object):
         self._lock = threading.Lock()
         self.protocol = protocol.Messages()   # what the frames of the game server mean for the page
         self._gave_up = False                 # the page gave up before the server named its battle: said then
+        self._rematch_kept = None             # the page asked for another battle before it was named: sent then
         # what the page's window is told of each message (PageView); made anew at the login, with the seat's name
         self._view = PageView(True, None, web.log)
         # what this link tells the page, in the order it comes to it, sent at the page's pace (session/play.py): the
@@ -735,8 +736,22 @@ class OnlineLink(object):
         self._to_frame({'type': 'surrender', 'game': self.protocol.game})
 
     def _rematch(self, wire):
-        if self.protocol.game is not None:
-            self._to_frame({'type': 'rematch', 'game': self.protocol.game, 'team': wire})
+        """The page asks its battle again.  The frame names the battle, which the server says with the seat
+        (``hello``) or at the end of what a page that comes back is given again (``resume``): asked before
+        that, it is kept and handed in then, as its giving up is -- it used to be dropped without a word,
+        and the rematch of a page that had just come back did nothing (pending issue 170).  A page that is
+        not seated yet (it has only logged in) keeps it too: the server ignores a rematch for a battle
+        that has not ended, and the seat's own battle is named as it is dealt a seat."""
+        if self.protocol.game is None:
+            self._rematch_kept = wire
+            return
+        self._to_frame({'type': 'rematch', 'game': self.protocol.game, 'team': wire})
+
+    def _seated(self):
+        """What was asked for before the server named the battle is handed in now (``_deal``)."""
+        if self._rematch_kept is not None:
+            wire, self._rematch_kept = self._rematch_kept, None
+            self._rematch(wire)
 
     def _to_frame(self, frame):
         """``frame`` (``net/protocol.py``) on the line to the game server."""
@@ -799,6 +814,7 @@ class OnlineLink(object):
         if self._gave_up and self.protocol.game is not None:
             self._gave_up = False                          # the page gave up while it was given what it missed
             self._surrender()
+        self._seated()
 
 
 class _TcpSession(object):
