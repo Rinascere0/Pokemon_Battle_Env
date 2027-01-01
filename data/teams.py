@@ -281,6 +281,9 @@ def _parse_set(block, rng=None):
     read = sum(1 for i in range(4) if res.get('Move%d' % (i + 1)))
     if read < 4:
         raise TeamParseError(f'{res.get("Name")} 没有读到 4 个招式（读到 {read} 个）: 引擎按 4 个招式槽运作，每只宝可梦都要写满')
+    written = sum(1 for line in block.split('\n') if line.startswith('- '))
+    if written > 4:
+        raise TeamParseError(f'{res.get("Name")} 写了 {written} 个招式: 引擎按 4 个招式槽运作，多余的招式读不进来')
     if res.get('Lv') is None:
         res['Lv'] = 100
     try:

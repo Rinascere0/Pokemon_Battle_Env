@@ -114,14 +114,14 @@ def switch_limit(pkm, env, target):
 
 def may_send_in(player, place):
     """Why the Pokemon at ``place`` of the seat's team may not be sent in now (``None``: it may): it fainted,
-    while its side has Pokemon left; or it is the one on the field, while its side has another.  A side whose
-    last Pokemon is on the field, or that has none left, is taken to switch to a place that is on the field or
-    fainted: the seat's check always took it (nobody is asked then: the game is over, or about to be), and so
-    says ``legal()``.  The seat's check (``engine/actions.py``) asks this too."""
-    living = sum(player.alive)
-    if not player.alive[place] and living > 0:
+    or it is the one on the field.  What the training environment's masks have always said (only the living
+    bench slots); the seat's check and ``legal()`` say it too now (pending issue 111: the check used to take
+    the place of the one on the field while it was its side's last living one, and any place once none were
+    left -- a battle is over before either is asked, and a hand that slips in one of those now has its action
+    refused, as for any other illegal one)."""
+    if not player.alive[place]:
         return FAINTED
-    if place == player.pivot and living > 1:
+    if place == player.pivot:
         return ON_THE_FIELD
     return None
 

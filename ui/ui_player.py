@@ -29,7 +29,7 @@ class UI_Player(Player):
                 raise ValueError('Invalid switch action type!')
             elif not 0 <= action['item'] < 6:
                 raise ValueError('Invalid switch action index!')
-            elif action['item'] == self.pivot and sum(self.alive) > 1:
+            elif action['item'] == self.pivot:
                 raise ValueError('Cannot switch to the pokemon on field!')
             elif not self.alive[action['item']]:
                 raise ValueError('Cannot switch to exhausted pokemon!(' + self.pkms[pivot].name + ')')

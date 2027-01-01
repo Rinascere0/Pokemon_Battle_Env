@@ -124,21 +124,24 @@ class WhatTheRuleSays(unittest.TestCase):
 
     def test_the_limit_of_the_pokemon_on_the_field_is_for_an_action_of_a_turn(self):
         """``as_an_action_of_a_turn``: the switch of a turn asks too whether the Pokemon on the field may be
-        switched out; a forced switch (a lead, a replacement, a switch inside the turn) does not.  A side whose
-        last Pokemon is on the field, or that has none left, switches anywhere, as it always could."""
+        switched out; a forced switch (a lead, a replacement, a switch inside the turn) does not.  The place
+        on the field is refused whatever is left (pending issue 111: the last one on the field and a side
+        with none left used to be taken anywhere, as the training environment's masks never did)."""
         flow, me, pivot = self._in({'user': {'vstatus': {'partiallytrapped': 3}}})
         self.assertFalse(pivot.can_switch)
         self.assertEqual(self._refused(actions.take_switch, me, {'type': ActionType.Switch, 'item': 1},
                                        as_an_action_of_a_turn=True), (pivot.name + ' cannot switch now！', None))
         actions.take_switch(me, {'type': ActionType.Switch, 'item': 1})
         me.alive[:] = [1, 0, 0, 0, 0, 0]
-        # the last Pokemon of the side on the field: a forced switch to its place is taken, as it always was; as the
-        # action of a turn the limit of the Pokemon on the field is asked all the same
-        actions.take_switch(me, {'type': ActionType.Switch, 'item': 0})
+        # the last Pokemon of the side on the field: its place is refused, forced switch or not (the masks
+        # have never given it); the place is asked before the limit of the one on the field
+        self.assertEqual(self._refused(actions.take_switch, me, {'type': ActionType.Switch, 'item': 0}),
+                         ('Cannot switch to the pokemon on field!', None))
         self.assertEqual(self._refused(actions.take_switch, me, {'type': ActionType.Switch, 'item': 0},
-                                       as_an_action_of_a_turn=True), (pivot.name + ' cannot switch now！', None))
-        me.alive[:] = [0, 0, 0, 0, 0, 0]                           # a side with nothing left: any place
-        actions.take_switch(me, {'type': ActionType.Switch, 'item': 3})
+                                       as_an_action_of_a_turn=True), ('Cannot switch to the pokemon on field!', None))
+        me.alive[:] = [0, 0, 0, 0, 0, 0]                           # a side with nothing left: nothing to switch to
+        self.assertEqual(self._refused(actions.take_switch, me, {'type': ActionType.Switch, 'item': 3}),
+                         ('Cannot switch to exhausted pokemon! (' + me.pkms[3].name + ')', 0))
 
     def test_a_move(self):
         flow, me, pivot = self._in({'user': {'pp': [10, 0, 10, 10]}})

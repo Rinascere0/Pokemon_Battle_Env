@@ -326,8 +326,9 @@ class WhatTheQueriesSay(unittest.TestCase):
 
     @quiet
     def test_the_bench(self):
-        """Fainted places and the place on the field may not be chosen; the one on the field may when it is
-        the only one left, as the seat's check always took it."""
+        """Fainted places and the place on the field may not be chosen -- the last one on the field and the
+        side with none left included, as the training environment's masks have always said (pending issue
+        111: the seat's check and ``legal()`` used to take a place on the field or a fainted one then)."""
         flow = query_tests._arranged({})
         me = flow.players[0]
         me.alive[2] = me.alive[3] = 0
@@ -339,11 +340,34 @@ class WhatTheQueriesSay(unittest.TestCase):
             action = {'type': ActionType.Switch, 'item': place}
             self.assertEqual(me.check_valid_switch(dict(action), common_action=True), taken, place)
         me.alive[:] = [1, 0, 0, 0, 0, 0]
-        self.assertEqual(legality.legal(me, flow.env, flow.players).bench[0], legality.Choice(True, None))
-        self.assertTrue(me.check_valid_switch({'type': ActionType.Switch, 'item': 0}, common_action=True))
+        self.assertEqual(legality.legal(me, flow.env, flow.players).bench[0], legality.Choice(False, legality.ON_THE_FIELD))
+        self.assertFalse(me.check_valid_switch({'type': ActionType.Switch, 'item': 0}, common_action=True))
         me.alive[:] = [0, 0, 0, 0, 0, 0]
-        self.assertEqual(legality.legal(me, flow.env, flow.players).bench, (legality.Choice(True, None),) * 6)
-        self.assertTrue(me.check_valid_switch({'type': ActionType.Switch, 'item': 3}, common_action=False))
+        self.assertEqual(legality.legal(me, flow.env, flow.players).bench,
+                         (legality.Choice(False, legality.FAINTED),) * 6)
+        self.assertFalse(me.check_valid_switch({'type': ActionType.Switch, 'item': 3}, common_action=False))
+
+    @quiet
+    def test_the_masks_and_the_check_say_the_same_at_the_two_edges(self):
+        """The training environment's switch masks (ai/neural/env.py) and the seat's check agree where the
+        check used to differ: the last one alive is on the field -- no place to switch to, and none when
+        nobody is left alive (pending issue 111)."""
+        from ai.players import Player
+        from ai.neural.env import BattleEnv
+        seat = types.SimpleNamespace(alive=[1, 0, 0, 0, 0, 0], pivot=0, outlet=print,
+                                     pkms=[types.SimpleNamespace(name='Mamoswine')] * 6,
+                                     get_pivot=lambda: types.SimpleNamespace(name='Mamoswine', can_switch=True),
+                                     _say=lambda refused: None)
+        self.assertFalse(Player.check_valid_switch(seat, {'type': ActionType.Switch, 'item': 0}, common_action=True))
+        self.assertFalse(any(BattleEnv.switch_mask(types.SimpleNamespace(players=[seat], kind='turn'), 0)))
+        self.assertFalse(any(BattleEnv.in_turn_mask(types.SimpleNamespace(players=[seat], kind='in_turn'), 0)))
+        seat.alive[:] = [0] * 6
+        self.assertFalse(Player.check_valid_switch(seat, {'type': ActionType.Switch, 'item': 3}))
+        self.assertFalse(any(BattleEnv.switch_mask(types.SimpleNamespace(players=[seat], kind='turn'), 0)))
+        seat.alive[:] = [0, 1, 1, 0, 0, 0]
+        seat.pivot = 0
+        self.assertEqual(list(BattleEnv.switch_mask(types.SimpleNamespace(players=[seat], kind='turn'), 0)),
+                         [False, True, True, False, False, False])
 
     @quiet
     def test_a_lead_is_held_on_the_first_turn_once_leads_enter(self):
