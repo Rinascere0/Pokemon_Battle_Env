@@ -25,6 +25,7 @@ statused target ...) are penalised, which is what keeps the AI from the
 """
 import math
 import random
+import sys
 import time
 import traceback
 import types
@@ -35,6 +36,7 @@ from engine.rules.moves import PROTECT_MOVES as protect_moves
 
 
 from data.keys import pkm_to_key
+from engine.legality import switch_limit
 from engine.queries import gen_z_move, get_attr_fac, imm_ground
 
 from engine.turn import field_like, side_of
@@ -291,8 +293,12 @@ class SmartAI:
         return best
 
     def _foe_switch_candidates(self, ctx, fp):
-        """Foe bench mons ranked by how well they face my active (best two)."""
-        if fp.vstatus.get('partiallytrapped') or fp.vstatus.get('cantescape'):
+        """Foe bench mons ranked by how well they face my active (best two).
+
+        None at all when the foe's active may not switch out at its next turn: a seat could not
+        submit that, so the estimate does not list it (``engine.legality.switch_limit``; pending
+        issue 122: a mon Magnet Pull held used to be switched away in every evaluation)."""
+        if switch_limit(ctx.foe0.pkms[ctx.foe_pivot], ctx.env0, ctx.me0.get_pivot()) is not None:
             return []
         mine = ctx.me0.get_pivot()
         scored = []
@@ -428,12 +434,35 @@ class SmartAI:
             over = replay_turn(battle, {me.pid: mine, foe.pid: theirs}, pickers)
             val = ev.state_value(ctx, env, me, foe, over)
         except Exception:
-            # an engine bug must not cost the decision: fall back to the static picture
+            # an engine bug must not cost the decision: fall back to the static picture, and say so
+            # (pending issue 69: a whole game of silent fallback scores read as the AI playing badly)
             self.engine_errors += 1
+            self._report_engine_error()
             val, over = fallback - NOOP_PENALTY, True
         dealt = hp_foe0 - f0.HP / float(f0.maxHP) if f0.alive else hp_foe0
         taken = hp_me0 - p0.HP / float(p0.maxHP) if p0.alive else hp_me0
         return val, dealt, taken, val < 25.0 and (wasted or _turn_signature(me, foe, env) == before)
+
+    @staticmethod
+    def _foe_replies(fp):
+        """The moves the foe's active can open with: its usable ones -- Struggle once every move is out
+        of PP, as the engine makes it (pending issue 70: an empty hand used to read as a pass, and every
+        action of mine was valued the same)."""
+        acts = [('move', m['move'], 1.0 if m['known'] else m['weight'])
+                for m in (fp.moves[i] for i in fp.usable_move_ids())]
+        if not acts and all(m['pp'] <= 0 for m in fp.moves):
+            struggle = kn.move_info('Struggle')
+            if struggle is not None:
+                acts.append(('move', struggle, 1.0))
+        return acts
+
+    def _report_engine_error(self):
+        """The engine broke inside a simulation: the first one is printed in full, then every 50th,
+        so a game of fallback scores is visible in the output without flooding it."""
+        if self.engine_errors == 1 or self.engine_errors % 50 == 0:
+            print(f'[{type(self).__name__}] engine exception inside a simulation '
+                  f'(#{self.engine_errors}):', file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
 
     # ---------------------------------------------------------------- main decision
     def _choose(self, side, obs, sb):
@@ -448,8 +477,7 @@ class SmartAI:
 
         acts = self._my_actions(ctx, side, obs, usable)
         fp = ctx.foe[ctx.foe_pivot]
-        foe_acts = [('move', m['move'], 1.0 if m['known'] else m['weight'])
-                    for m in (fp.moves[i] for i in fp.usable_move_ids())]
+        foe_acts = self._foe_replies(fp)
         foe_sw = self._foe_switch_candidates(ctx, fp)
         if foe_sw:
             foe_acts.append(('switch', None, 1.0))

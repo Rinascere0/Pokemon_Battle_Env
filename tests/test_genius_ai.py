@@ -76,6 +76,19 @@ FIRE_LEAD = '\n\n'.join([
            ['Energy Ball', 'Giga Drain', 'Dragon Pulse', 'Focus Blast']),
     FODDER, FODDER, FODDER, FODDER])
 # a grass type the fire type knocks out, with a water type waiting on the bench
+
+# Magnet Pull in my lead; the foe's lead is steel with a bench mate: it can not switch out
+MAGNET_LEAD = '\n\n'.join([
+    _block('Magnezone', 'Leftovers', 'Magnet Pull', '252 HP / 252 SpA', 'Quiet',
+           ['Thunderbolt', 'Flash Cannon', 'Body Slam', 'Rest']),
+    FODDER, FODDER, FODDER, FODDER, FODDER])
+STEEL_LEAD = '\n\n'.join([
+    _block('Scizor', 'Leftovers', 'Technician', '252 Atk', 'Adamant',
+           ['Bullet Punch', 'U-turn', 'Swords Dance', 'Roost']),
+    _block('Blissey', 'Leftovers', 'Natural Cure', '252 HP', 'Bold',
+           ['Soft-Boiled', 'Seismic Toss', 'Toxic', 'Protect']),
+    FODDER, FODDER, FODDER, FODDER])
+
 GRASS_LEAD = '\n\n'.join([
     _block('Lilligant', 'Life Orb', 'Chlorophyll', '252 SpA / 4 SpD / 252 Spe', 'Timid',
            ['Giga Drain', 'Sleep Powder', 'Petal Dance', 'Synthesis']),
@@ -398,6 +411,34 @@ class TheSecondLookOnACopy(unittest.TestCase):
                         rounds += 1
                         self.assertEqual(stood[1], before[1] + rounds)
                 self.assertEqual((ai.errors, ai.engine_errors), (0, 0))
+
+    @quiet
+    def test_a_trapped_side_is_not_handed_a_switch(self):
+        """Magnet Pull holds the foe's steel lead: the leaves of the second look hand that side no
+        switch (pending issue 122: the estimate used to switch the trapped away in its evaluation)."""
+        me = GeniusPlayer(ai=GeniusAI(seed=1))
+        foe = RandomPlayer()
+        game = SyncGame([me, foe])
+        with contextlib.redirect_stdout(io.StringIO()):
+            for player, text in ((me, MAGNET_LEAD), (foe, STEEL_LEAD)):
+                player.load_team(parse_team_sheet(text))
+                for pkm in player.pkms:
+                    pkm.calc_stat(game.g.env)
+                player.set_team = lambda: None
+            _send_leads(game)
+            obs = me.get_state()
+            with Sandbox() as sb:
+                me.ai.sandbox = sb
+                ctx = me.ai._new_context(side_of(me), obs)
+                battle = me.ai._root(ctx, {})
+                me_s, foe_s = battle.players[0], battle.players[1]
+                seats = by_pid(me_s, foe_s)
+                mine = me.ai._leaf_actions(ctx, battle.env, seats, me_s, foe_s.get_pivot(), False)
+                theirs = me.ai._leaf_actions(ctx, battle.env, seats, foe_s, me_s.get_pivot(), True)
+            self.assertTrue(any(isinstance(act, dict) and act['type'] == ActionType.Switch
+                                for act, _, _ in mine))          # my own side is free to switch
+            self.assertFalse(any(isinstance(act, dict) and act['type'] == ActionType.Switch
+                                 for act, _, _ in theirs))       # the trapped side is not
 
     @quiet
     def test_a_copy_draws_from_the_sandbox(self):
