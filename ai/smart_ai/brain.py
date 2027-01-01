@@ -171,7 +171,9 @@ class SmartAI:
     def __init__(self, samples=None, seed=None):
         self.samples = samples or DEFAULT_SAMPLES
         self.time_budget = TIME_BUDGET
-        self.rng = random.Random(seed if seed is not None else random.randrange(1 << 30))
+        # a private generator unless told the seed: drawing one from the module's random
+        # moved the whole seeded stream by building a player (pending issue 75)
+        self.rng = random.Random(seed)
         self.memory = Memory()
         self.evaluator = ev.Evaluator()
         self.template = None

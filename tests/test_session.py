@@ -1384,5 +1384,26 @@ def make_quietly():
         return main_game.Game(mode='1p', ai_level='random')
 
 
+class BuildingAILeavesTheGlobalStreamAlone(unittest.TestCase):
+    """Building a player used to draw from the module's random (a genius's character, the smart
+    AI's seed): how many had been built moved the whole seeded stream, so a seeded run only
+    reproduced when it built the same number first (pending issue 75)."""
+
+    def test_build_ai_draws_nothing(self):
+        random.seed(100)
+        state = random.getstate()
+        with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
+            main_game.build_ai('genius')
+            main_game.build_ai('smart')
+        self.assertEqual(random.getstate(), state)
+
+    def test_the_same_rng_draws_the_same_character(self):
+        with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
+            self.assertEqual(main_game.genius_style('genius', random.Random(7)),
+                             main_game.genius_style('genius', random.Random(7)))
+            self.assertNotEqual(main_game.genius_style('genius', random.Random(7)),
+                                main_game.genius_style('genius', random.Random(8)))
+
+
 if __name__ == '__main__':
     unittest.main()

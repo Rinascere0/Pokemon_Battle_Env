@@ -358,7 +358,7 @@ def damage(user, target, move, env, last):
         other_buff = mod
 
     # status
-    if (user.status is 'brn' and ctg == 'Physical'
+    if (user.status == 'brn' and ctg == 'Physical'
             and not hooks.ask(MOVES, 'ignore_burn_damage_penalty', sk_name)
             and not (user.ability and hooks.ask(ABILITIES, 'ignore_burn_damage_penalty', user.ability))):
         other_buff *= 0.5

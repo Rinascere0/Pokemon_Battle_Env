@@ -291,9 +291,12 @@ def play_one(job):
         pa = load_player(spec_a, seed, team_a, samples)
         pb = load_player(spec_b, seed + 1, team_b, samples)
     except Exception as e:                       # unparsable preset team etc.
+        # the keys the summary reads of every result (pending issue 201: the KeyError 'crashed_pid'
+        # hid the setup-error line itself)
         return {'winner': None, 'reason': 'setup-error: %s' % e, 'rounds': 0, 'think': [0, 0],
                 'calls': [0, 0], 'errors': [0, 0], 'log': '', 'trace': [], 'seed': seed,
-                'teams': [team_a, team_b], 'sides': [spec_a, spec_b], 'stats': [0] * 10}
+                'teams': [team_a, team_b], 'sides': [spec_a, spec_b], 'stats': [0] * 10,
+                'aborted_by': None, 'crashed_pid': None, 'names': [spec_a, spec_b]}
     game = SyncGame([pa, pb])
     with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
         try:
@@ -446,9 +449,11 @@ def main():
             args.log -= 1
     decided = wins[0] + wins[1]
     n = len(results)
+    # with --game-seed one job of one team pair is built and the mirror is skipped (pending issue 79)
+    pairs = 1 if args.game_seed is not None else args.games
+    sides = 'one side' if (args.no_mirror or args.game_seed is not None) else 'both sides'
     print('\n%s vs %s: %d games (%d team pairs, %s) in %.0fs, %d workers'
-          % (a_name, b_name, n, args.games, 'both sides' if not args.no_mirror else 'one side',
-             dt, args.workers))
+          % (a_name, b_name, n, pairs, sides, dt, args.workers))
     for name, w, p in ((a_name, wins[0], per[0]), (b_name, wins[1], per[1])):
         games = p[4] or 1
         print('  %-14s wins %4d (%5.1f%% of decided) | per game: failed moves %.2f, no-effect moves %.2f, '

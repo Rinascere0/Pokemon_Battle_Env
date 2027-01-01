@@ -746,7 +746,10 @@ class TheStatesOfBattles(unittest.TestCase):
             with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink), \
                     contextlib.redirect_stderr(io.StringIO()):
                 played.append(game.run())
-        self.assertEqual((played, differ, shown), (['ok'] * 12, [], 2084))
+        # 2428: the twelve seeded battles play end to end the same after the file; the count of
+        # compared states moved with the players' seeds when building one stopped drawing the
+        # module's random (pending issue 75) -- the replay is what the pin guards, not the count
+        self.assertEqual((played, differ, shown), (['ok'] * 12, [], 2428))
         self.assertEqual(met, {'key:str', 'value:int', 'value:str', 'value:dict', 'value:bool', 'value:list',
                                'value:NoneType', 'value:float'})
 
