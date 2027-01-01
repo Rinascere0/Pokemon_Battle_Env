@@ -16,7 +16,7 @@ from session import replay
 from ui import fx_plan
 from ui.battle_widgets import (
     BUTTON, BattleMenu, FIELD, HP_INSET, HP_ROOM, LEFT, LOG, LOG_HEAD, MOVE, MOVES, MOVES_TITLE, SLOT, SLOTS, STATES,
-    TEAM_TITLE, TITLE_H, TOOLBAR, COLUMN, Frame, MoveCard, TeamCard, WINDOW, set_icon)
+    TEAM_TITLE, TITLE_H, TOOLBAR, Frame, MoveCard, TeamCard, WINDOW, set_icon)
 from ui.fx_player import Player
 from ui.format import LABELS, _C_PLAIN, _COND_EMPTY_HTML, _esc, _NNBSP, _tokens_html, _tokens_tip, hp_rgb
 from ui.presenter import Presenter
@@ -148,24 +148,17 @@ from PyQt5.QtWidgets import (
     QTextEdit,
     QLabel,
     QPushButton,
-    QComboBox,
     QMessageBox,
     QDialog,
     QFileDialog,
     QHBoxLayout,
     QToolButton,
 )
-from PyQt5.QtCore import pyqtSignal, QRect, Qt, QVariantAnimation, QEasingCurve, QSize, QTimer, QEvent
+from PyQt5.QtCore import pyqtSignal, Qt, QVariantAnimation, QEasingCurve, QSize, QTimer, QEvent
 
 
 # Lines from log.translate(event=='round') look like "\nRound 3" → split yields "Round 3"
 _BATTLE_LOG_ROUND_LINE = re.compile(r"^(\s*)(Round \d+)(\s*)$", re.IGNORECASE)
-
-_BATTLE_LOG_HR_HTML = (
-    '<hr style="border:none;border-top:1px solid rgba(255,255,255,0.14);'
-    'margin:10px 0 12px 0;height:0;"/>'
-)
-
 
 _CAPTION_REST_X, _CAPTION_REST_W = 11, 132     # the part at the right: 4 px (the page's .cap-rest) after the name's room
 
@@ -295,7 +288,7 @@ def _set_switch_slot_text(button, name, hp_line):
 
 
 from data.keys import item_to_key
-from data.teams import TIER_LABELS, read_team
+from data.teams import TIER_LABELS
 from engine.ids import ActionType
 
 
@@ -1785,7 +1778,7 @@ class Client_UI(QWidget):
         temp = QPixmap(pMap.size())
         temp.fill(Qt.transparent)
         p = QPainter(temp)
-        p.setCompositionMode(QPainter.CompositionMode_Source);
+        p.setCompositionMode(QPainter.CompositionMode_Source)
         p.drawPixmap(0, 0, pMap)
         p.setCompositionMode(QPainter.CompositionMode_DestinationIn)
         p.fillRect(temp.rect(), QColor(0, 0, 0, opacity))  # 根据QColor中第四个参数设置透明度，0～255
@@ -1933,7 +1926,7 @@ class Client_UI(QWidget):
 
 
 def run():
-    app = QApplication(sys.argv)
+    QApplication(sys.argv)
 
 
 if __name__ == '__main__':

@@ -69,7 +69,6 @@ class Server(QTcpServer):
         self.game_id = 0
         # {username:password}
         # username = client_key
-        self.users = {}
         self.online_users = []
         # the game that waits for its second client: taken by one login at a time (``_waiting_lock``)
         self._waiting_lock = threading.Lock()

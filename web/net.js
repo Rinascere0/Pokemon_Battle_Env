@@ -134,7 +134,6 @@
   function Client(uid) {
     var self = this;
     this.uid = uid;
-    this.inited = true;
     this.ui = null;
     this.game = null;                   // offline: the local battle; online: nothing
     this.team_wire_payload = 'RANDOM';
@@ -294,7 +293,6 @@
   };
 
   Client.prototype.apply_team_choice_to_player = function (choice) {
-    this._offline_team_choice = choice;     // the server hands it to the seat it builds
   };
 
   Client.prototype.start_local_battle = function (team_choice, ai_level, rematch) {
