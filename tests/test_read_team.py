@@ -122,6 +122,17 @@ class MoveSlotTests(unittest.TestCase):
             with self.assertRaisesRegex(TeamParseError, undecided):
                 parse_team_sheet(team_text(blocks))
 
+    def test_a_set_with_more_than_four_move_lines_is_refused_with_the_count(self):
+        # The engine plays four slots; a fifth "- " line used to be dropped silently
+        # (former PENDING_ISSUES #198)
+        blocks = list(MON_BLOCKS)
+        blocks[1] = blocks[1] + '\n- Haze'
+        with self.assertRaisesRegex(TeamParseError, 'Toxapex 写了 5 个招式'):
+            parse_team_sheet(team_text(blocks))
+        blocks[1] = blocks[1] + '\n- Sludge Bomb'
+        with self.assertRaisesRegex(TeamParseError, 'Toxapex 写了 6 个招式'):
+            parse_team_sheet(team_text(blocks))
+
     def test_every_preset_fills_its_four_slots(self):
         for tid in list_preset_team_ids():
             with contextlib.redirect_stdout(io.StringIO()):      # the engine prints what it builds
