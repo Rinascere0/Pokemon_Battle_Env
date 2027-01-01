@@ -373,10 +373,21 @@ class BattleEnv:
         A switch the engine forces inside a turn is answered on the spot (``_call_switch``: the
         ``in_turn`` callback), as ``step`` promises.  Between two rounds the battle stops, and the
         env's own rules say whether it goes on: the round limit, and whether it was ended
-        from inside a turn (``_goes_on``).
+        from inside a turn (``_goes_on``).  Each lap the battle must have moved on from the one
+        before (the request it waits for changed, or a round was counted): a flow where neither
+        happens would keep this loop turning for ever, so the lap raises instead and ``step``
+        reports a crash with where the battle stood (pending issue 113).
         """
+        seen, rounds, first = None, self.battle.round, True
         while True:
             request = self.battle.pending
+            here = None if request is None else (request.id, request.kind, tuple(request.seats))
+            if not first and here == seen and self.battle.round == rounds:
+                waiting = ('nothing (not done, not at the round limit)' if request is None else
+                           '%s of seats %s (request %d)' % (request.kind, request.seats, request.id))
+                raise RuntimeError('the battle stopped moving: the flow waits for %s, and neither '
+                                   'the served switch nor the round counted' % waiting)
+            seen, rounds, first = here, self.battle.round, False
             if request is not None and request.kind == IN_TURN:
                 self._call_switch(self.players[request.seats[0]])
                 self._took(self.battle.served(request.id))
