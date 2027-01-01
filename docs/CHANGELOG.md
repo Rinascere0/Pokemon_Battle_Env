@@ -8,6 +8,13 @@
 
 ## 2027-01-01
 
+### #205 — The tests leave nothing behind (pending issues 115, 133; 203 closed as already fixed)
+
+- **`tests.test_web_server` 不再留没关的文件和连接（原第 115 条）**：比对 `web/battle.js` 的那一行补上 `with open`；三条 `ResourceWarning` 的连接泄漏对到三处一次性的 `WsClient`（拍落没有鲨鱼服务器的、服务器停了之后的、没开联机模式的），各补一行 `client.drop()`。`-X tracemalloc -W always::ResourceWarning` 全模块两遍：**90/90 全绿、0 条 ResourceWarning**（改前 3 条）。
+- **两条用例不再往仓库的 `replays/` 里写回放（原第 133 条）**：大厅的夹具记下测试开始时 `replays/` 的现状，收尾把这一局里新出现的回放文件扫走（回放照常走真实的落盘路径，不动 `client_ui._replays_dir`——在线窗口的流程会经它，测试里补丁它一次让 CI 在认输等待上挂了两次），全部大厅用例受益；`/api/replay/save` 的落点从 `project_root` 下挪到 `WebServer.replays_dir` 这个属性（生产路径不变，仍是 `<仓库>/replays`），动画回放那条用例把它指到临时目录并跑完即删。两条用例前后 `replays/` 逐文件相同。
+- **203 按"已经是这样"关闭**：`tearDownModule` 偶发 `pop from empty list` 的机制（`_old_targets` 栈）已随夹具重写消失，全仓无此名字；现在的 `tearDownModule` 是普通 `contextlib.redirect_stdout`，无栈可空。本批恰好在动这个模块，按条目自己的建议核实后移出清单。
+- **验收：** `tests.test_web_server` 90 条两遍全绿（tracemalloc 开）、`tests.test_ui_lobby`（大厅夹具改动）与两条点名用例复跑全绿；`check_docs` 0 断链。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 115、133 条，第 203 条按"已是如此"移出。
 ### #207 — The training env stops when the engine stops; the evaluator stops writing on the engine's objects (pending issue 113; 123 progressed)
 
 - **`BattleEnv._go_on` 有了看门狗（原第 113 条）**：`while True` 的每一圈，对局必须比上一圈往前走了（等着的请求变了，或回合数变了——回合读 `battle.round`，即流程自己的计数），否则抛出，`step` 按引擎出错处理：非严格模式记 `CRASH` 与栈，严格模式原样抛。条目点名的四种变异（`Battle.served` 不让流程走、`Battle.next_round` 什么也不开、环境的换人交不上去、环境开不出下一回合）各有回归：桩对局停在原地，看门狗带着停点说 `stopped moving`，整模块 24 条 3.6 秒（改前这种情况转到时限）。
@@ -21,6 +28,7 @@
 - **验收：** `tests.test_ui_client tests.test_ui_status tests.test_server_session tests.test_server` 162 条全绿；desktop + web 两组门禁见 PR 描述；`check_docs` 0 断链。
 - **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 148、145 条。
 (The training env stops when the engine stops (pending issue 113); the evaluator's marks leave the engine's objects (123, progressed))
+(The tests leave nothing behind (pending issues 115, 133; 203 already fixed))
 
 ### #186 — Docs accuracy sweep (pending issues 77, 78, 119, 131, 135, 147, 156, 193)
 

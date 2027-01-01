@@ -541,8 +541,9 @@ class PageTests(unittest.TestCase):
             self.assertGreater(len(body), 100, name)
         status, headers, packed = _http(self.port, '/battle.js', headers={'Accept-Encoding': 'gzip'})
         self.assertEqual((status, headers['content-encoding'], headers['vary']), (200, 'gzip', 'Accept-Encoding'))
-        with gzip.GzipFile(fileobj=io.BytesIO(packed)) as f:
-            self.assertEqual(f.read(), open(os.path.join(ROOT, 'web', 'battle.js'), 'rb').read())
+        with gzip.GzipFile(fileobj=io.BytesIO(packed)) as f, \
+                open(os.path.join(ROOT, 'web', 'battle.js'), 'rb') as same:
+            self.assertEqual(f.read(), same.read())
         status, headers, body = _http(self.port, '/battle.js')
         self.assertEqual((status, headers.get('content-encoding'), int(headers['content-length'])), (200, None, len(body)))
         self.assertGreater(len(body), 1000)
@@ -640,6 +641,7 @@ class PageTests(unittest.TestCase):
             client = WsClient(self.port, SHARK)
             self.assertEqual((client.status, client.recv(5), client.recv(5), client.close_code),
                              (101, {'kind': 'status', 'text': NO_SHARK}, None, 1000))
+            client.drop()                                                     # the server closed its side; close ours too
             self.assertTrue(_until(lambda: self.web.shark_open == 0, 10))     # nothing of it stays counted
         status, _, body = _http(self.port, '/api/config')
         self.assertEqual(json.loads(body)['games'][0]['here'], SHARK_HERE)     # as it was before
@@ -970,6 +972,7 @@ class PageTests(unittest.TestCase):
         client = WsClient(self.port, ONLINE)
         self.assertEqual(client.recv(5), {'kind': 'status', 'text': NO_ONLINE})
         self.assertEqual((client.recv(5), client.close_code), (None, 1000))
+        client.drop()
 
     def test_starting_twice_and_stopping_once(self):
         self.assertEqual(WebServer().url, 'http://%s:%d/' % (web_server.lan_ip(), DEFAULT_WEB_PORT))
@@ -984,6 +987,7 @@ class PageTests(unittest.TestCase):
         client = WsClient(port, PVE)
         other.stop()
         self.assertEqual((client.recv(5), client.close_code), (None, 1001))
+        client.drop()                                  # the server is gone; our socket must not outlive the test
         other.stop()                                   # not running any more: nothing to do
         self.assertFalse(other.running)
 
@@ -3061,6 +3065,8 @@ class AnimationChannelTests(unittest.TestCase):
         its beats as they were sent."""
         if self.web.fx() is None:
             self.skipTest('the assets carry no animations (resource/assets/fx)')
+        self.web.replays_dir = tempfile.mkdtemp()    # the save lands here, not in the repository (pending issue 133)
+        self.addCleanup(shutil.rmtree, self.web.replays_dir, True)
         page = self.page()
         page.send({'kind': 'watch', 'on': True})
         self._start(page)

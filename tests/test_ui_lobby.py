@@ -134,10 +134,18 @@ class LobbyCase(unittest.TestCase):
         self.addCleanup(os.chdir, here)
         self.settings = QSettings(os.path.join(tmp, 'lobby.ini'), QSettings.IniFormat)
         self.setup_settings = QSettings(os.path.join(tmp, 'setup.ini'), QSettings.IniFormat)
+        replays = client_ui._replays_dir()     # the autosave really writes there (pending issue 133)
+        kept = set(os.listdir(replays)) if os.path.isdir(replays) else set()
+
+        def sweep():                           # take the replays the test made back out of the checkout
+            for name in set(os.listdir(replays)) - kept:
+                os.remove(os.path.join(replays, name))
+
         for patcher in (patch.object(team_selection, 'screen_room', lambda: (1920, 1080)),
                         patch.object(client_ui, '_ensure_icon_dir', lambda: None)):    # not into the repository
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.addCleanup(sweep)
         self.lobbies = []
 
     def lobby(self):
