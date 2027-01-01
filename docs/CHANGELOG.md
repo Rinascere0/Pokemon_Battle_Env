@@ -8,6 +8,16 @@
 
 ## 2027-01-01
 
+### #210 — BetaPlayer stops crashing in its own code (pending issue 76)
+
+- **倒下的目标不做对位（原第 76 条第一行，241/1200 局）**：`find_threaten_move` 对 `alive` 为假的目标直接答"没有威胁"（对位从未成形），不再拿它的 hp 0 去除。
+- **活的但 hp 被 hp_perc 舍成 0 的目标按 1 点算（第四行，46/1200 局）**：`perc = dmg / (target['hp'] or 1)`——气势披带剩下 1/304 的幸存者不再炸出 ZeroDivisionError。
+- **找不到合适队员就答 (None, 0)，不再交占位值（第二行，88/1200 局）**：`find_best_counter` / `find_best_check` 删掉 `{'name': None}` 加千万分之一权重的做法——占位值被抽中后，选招在 `masks['z'][None]`、选替补在 `action['id']` 上接连炸开。`find_best_switch` 全零权重时改交第一个能进场的真队员；`find_best_action` 里抽到不认识的招式时退回掩码允许的第一招（`allowed_move`）。
+- **使用率统计里没有的物种退回通用配招（第三行，355/500 套预置队伍！）**：`get_moveset` 查不到就按 `ai/smart_ai/knowledge.py` 的现成法则现做一套（`guess_spread` 的典型努力值与性格、`generic_stab` 的本系招、`dex_ability` 的最合理特性）——此前 Beta 对方一上来就 KeyError，随机预置队伍里大多数对局根本选不出首发。统计里的占位招式（Ditto 那条写着 'Nothing'）在威胁计算里跳过。
+- **中性性格不加不减（第五行，40/1200 局）**：`gen_stats` 用 `Nature.get`——统计里百变怪的性格写着 Hardy，性格表里没有它。
+- **验收：** 条目六条复现种子（80521324/4,38 等）逐局打完，`undecided: none`、AI 内部错误 0；AlphaPlayer 对 BetaPlayer 随机预置 60 局全部打完、0 崩溃（改前约四成）；`tests.test_old_ai` 新增 `BetaPlayerCrashTests` 七条（五类崩溃各有单位复现 + 六种子全打到终局），在改动前的 tool2 上 7/7 全红、修复后全绿；整模块 20 条全绿。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 76 条。
+
 ### #209 — The merged rounds' bookkeeping restored (docs only)
 
 - **恢复五个丢失的更新日志小节**：#200（对战窗口六处显示修复）、#201（联机的三个边缘）、#202（换人校验一处答案与五招式报错）、#203（信息契约最后两条裁定）、#204（工程轮）的代码都已并入（各自的 squash），小节却在 squash 次序里丢了——按合并次序补回。
