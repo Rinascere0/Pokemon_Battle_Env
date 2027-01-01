@@ -6,6 +6,7 @@ Run from the repository root::
 
 Standard library only.
 """
+import collections
 import copy
 import io
 import json
@@ -19,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from tests.fixtures import quiet  # noqa: E402
 from tools import check_ci_run, check_docs, run_tests, test_groups  # noqa: E402
 
 
@@ -377,6 +379,28 @@ class CheckCiRunTests(unittest.TestCase):
                 ])
             self.assertEqual(code2, 1)
             self.assertIn('engine', err.getvalue())
+
+
+class DiscoveryTests(unittest.TestCase):
+    """The whole suite collects each case once: no test module's namespace holds a TestCase class
+    another module defines (a plain ``from … import LocalBattleTests`` gets collected twice,
+    former PENDING_ISSUES #140/#160)."""
+
+    @quiet
+    def test_no_case_is_collected_twice(self):
+        suite = unittest.defaultTestLoader.discover('tests', top_level_dir=ROOT)
+        seen = collections.Counter()
+
+        def walk(node):
+            for item in node:
+                if isinstance(item, unittest.TestSuite):
+                    walk(item)
+                else:
+                    seen[item.id()] += 1
+
+        walk(suite)
+        self.assertEqual(sum(seen.values()), len(seen))
+        self.assertGreater(len(seen), 2000)
 
 
 if __name__ == '__main__':

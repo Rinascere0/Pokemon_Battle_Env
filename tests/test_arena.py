@@ -11,7 +11,9 @@ the engine forces inside a turn, a battle decided in its last allowed round, wha
 about a battle, and that the arena needs no numpy.
 """
 import ast
+import contextlib
 import inspect
+import io
 import os
 import random
 import subprocess
@@ -217,6 +219,45 @@ class WhatTheArenaKeeps(unittest.TestCase):
                          dict((k, v) for k, v in second.items() if k != 'think'))
         self.assertEqual(first['reason'], 'ok')
         self.assertIn(first['winner'], (0, 1))
+
+
+class BuildingALeavesTheGlobalStreamAlone(unittest.TestCase):
+    """Constructing a game and its players used to draw from the module's random (the smart AI's
+    seed, a genius's character): how many had been built moved the whole seeded stream, so a
+    seeded run only reproduced when it built the same number first (pending issue 75)."""
+
+    def test_a_game_of_two_given_players_draws_nothing(self):
+        random.seed(100)
+        state = random.getstate()
+        arena.SyncGame([RandomPlayer(), RandomPlayer()])
+        self.assertEqual(random.getstate(), state)
+
+    def test_the_same_seed_builds_the_same_brain(self):
+        from ai.genius_ai.brain import GeniusAI
+        from ai.smart_ai.brain import SmartAI
+        self.assertEqual(SmartAI(seed=5).rng.random(), random.Random(5).random())
+        self.assertEqual(GeniusAI(seed=5).rng.random(), random.Random(5).random())
+
+
+class WhatTheSummarySays(unittest.TestCase):
+    """The summary's team pairs and sides say what was actually built: with --game-seed one job
+    of one team pair is built and the mirror is skipped (pending issue 79)."""
+
+    def _summary(self, argv):
+        sink = io.StringIO()
+        with mock.patch.object(sys, 'argv', ['arena'] + argv), contextlib.redirect_stdout(sink):
+            arena.main()
+        return sink.getvalue()
+
+    def test_a_game_seed_plays_one_pair_on_one_side(self):
+        out = self._summary(['--a', 'RandomPlayer', '--b', 'RandomPlayer', '--game-seed', '12345',
+                             '--teams', '3,17', '--workers', '1'])
+        self.assertIn('1 games (1 team pairs, one side)', out)
+
+    def test_plain_games_keep_their_pair_count(self):
+        out = self._summary(['--a', 'RandomPlayer', '--b', 'RandomPlayer', '--games', '2',
+                             '--teams', '3,17', '--workers', '1'])
+        self.assertIn('4 games (2 team pairs, both sides)', out)      # mirrored: two games a pair
 
 
 class WhoStoppedIt(unittest.TestCase):
