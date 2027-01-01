@@ -200,8 +200,11 @@ class TheLedger(unittest.TestCase):
         self.assertEqual(items(((0, 0), 'trick', (1, 2)), ((1, 2), 'obtain', None, 'Choice Scarf')),
                          {(1, 2): (True, 'Choice Scarf')})          # it got the other one: told after
         # an event that makes no text announces nothing, though it carries the item's name
-        for event in ('identify', 'burn_item', 'use item', 'fling'):
+        for event in ('use item', 'fling'):
             self.assertEqual(items(((0, 0), event, (1, 2), 'Leftovers')), {}, event)
+        # Frisk tells what it saw of the one it frisked; Incinerate tells what burned (pending issue 139)
+        self.assertEqual(items(((0, 0), '+frisk', (1, 2), 'Leftovers')), {(1, 2): (True, 'Leftovers')})
+        self.assertEqual(items(((1, 2), 'burnitem', None, 'Sitrus Berry')), {(1, 2): (False, 'Sitrus Berry')})
 
     def test_a_flinch_from_its_announcement_and_a_counted_status_from_its(self):
         told = _told((1, 'flinch'), (1, '++taunt'), (1, 'confusion'), (1, 'laserfocus'), before=1)
@@ -447,8 +450,8 @@ class WhatASeatIsTold(unittest.TestCase):
                                  ((((0, 0), 'knockoff', (1, 0), 'Choice Band'),), None),
                                  ((((1, 0), 'balloon'), ((1, 0), '-balloon')), None),
                                  ((((0, 0), 'trick', (1, 0)),), None),
-                                 ((((1, 0), 'identify', None, 'Choice Band'), ((1, 0), 'burn_item', None, 'Choice Band')),
-                                  'unrevealed')):                     # no text: no announcement
+                                 ((((0, 0), '+frisk', (1, 0), 'Choice Band'),), 'Choice Band'),
+                                 ((((1, 0), 'burnitem', None, 'Choice Band'),), None)):
             flow.log.announced = _told(*events)
             self.assertEqual(self._foe(flow, 'item'), expected, events)
         flow.log.announced = _told(((0, 0), 'rockyhelmet', (1, 2)))

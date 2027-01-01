@@ -365,7 +365,8 @@ def incinerate_burn_item(log, user, target, env, players, change_type, lose_item
     if target.item and ('Berry' in target.item or 'Gem' in target.item):
         item = lose_item(log, target, env, players, source=user)
         if item:
-            emit(log, actor=target, event='burn_item', val=item, players=players)
+            # what burned is told (pending issue 139): "burnitem" makes text and names the item
+            emit(log, actor=target, event='burnitem', val=item, players=players)
 
 
 # ---- after_hit_switch (Utils.move_after_hit)

@@ -154,6 +154,8 @@ class Told(object):
                 self.items[key] = (False, GONE[event])
             elif event == 'use_item':
                 self.items[key] = (False, val)
+            elif event == 'burnitem':
+                self.items[key] = (False, val)
             elif event == 'obtain':
                 self.items[key] = (True, val)
             elif event == 'mega' and val in STONE:
@@ -170,6 +172,8 @@ class Told(object):
                     self.items[where] = (True, HURTS[event])
                 elif event in ('knockoff', 'steal'):
                     self.items[where] = (False, val)
+                elif event == '+frisk':
+                    self.items[where] = (True, val)
                 elif event == 'trick':
                     self.items[where] = (False, None)      # what it held went to the actor; what it got is told after
 

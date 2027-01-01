@@ -32,7 +32,8 @@ def anticipation(log, user, target, players, calc_type_buff, **given):
 def frisk(log, user, target, players, **given):
     if target.item:
         emit(log, actor=user, event='Frisk', type=logType.ability, players=players)
-        emit(log, actor=user, event='identify', val=target.item, players=players)
+        # what it saw is told (pending issue 139): "+frisk" makes text and names the item
+        emit(log, actor=user, event='+frisk', target=target, val=target.item, players=players)
 
 
 @ability('switch_in', 'moldbreaker')
