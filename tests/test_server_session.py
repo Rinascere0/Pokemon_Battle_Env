@@ -485,6 +485,50 @@ class TheBattleIsOnASession(OnTheServer):
         self.assertEqual(self.redis.strings['log_counter'], '1')
         self.assertTrue(self.redis.strings['log:1'].rstrip().endswith('BJK surrendered!'))
 
+    def test_a_game_taken_away_while_its_result_is_recorded_loses_no_seat(self):
+        """A client that disconnects right at the battle's end has its seat taken and the game removed
+        before the session records the result: both seats' names are kept for that moment, both results
+        reach Redis, and the session's thread does not die of a KeyError (pending issue 167)."""
+        alone = self.client('Satoshi')
+        game, = self.server.games.values()
+        foe = self.client('BJK', TEAMS[1])
+        self.asked(alone, foe)
+        self.play(2, alone, foe)
+        self.play(2, alone, foe)
+        real_remove, real_end = type(self.server).remove_game, type(self.server).game_end
+
+        def remove_first(server, game_id, win_loss, log):
+            real_remove(server, game_id)                 # the seat is taken: the game is off the books
+            real_end(server, game_id, win_loss, log)     # before the session records
+
+        with patch.object(type(self.server), 'game_end', remove_first):
+            foe.surrender()
+        self.over(alone, foe)
+        self.settle(lambda: not self.server.games)
+        game.thread.join(10)
+        self.assertFalse(game.thread.is_alive())
+        self.assertEqual(ended(game.session.outcome), ('surrender', 0, 1, 1))
+        self.assertEqual(self.totals(), {'BJK': ('0', '1'), 'Satoshi': ('1', '1')})
+        self.assertTrue(self.redis.strings['log:1'].rstrip().endswith('BJK surrendered!'))
+
+    def test_a_result_recorded_after_the_server_was_flushed_still_finds_the_seats(self):
+        """A server that stops clears its games while the sessions wind theirs up; the recording that
+        follows finds the seats it kept and records both, instead of a KeyError (pending issue 154)."""
+        alone = self.client('Satoshi')
+        game, = self.server.games.values()
+        foe = self.client('BJK', TEAMS[1])
+        self.asked(alone, foe)
+        self.play(2, alone, foe)
+        self.play(2, alone, foe)
+        game_id = game.game_id
+        names = (game.get_player(0).name, game.get_player(1).name)
+        self.server.flush_server()
+        self.assertEqual(self.server.games, {})
+        self.server.game_end(game_id, (1, 0), 'the log of a flushed battle')
+        self.assertEqual(self.totals(), {'BJK': ('0', '1'), 'Satoshi': ('1', '1')})
+        self.assertEqual(self.server.ended_names, {})    # recorded: the kept copy has done its work
+        self.assertEqual(names, ('Satoshi', 'BJK'))
+
     def test_an_action_written_before_the_opponent_logs_in_is_dropped(self):
         """A client alone in its battle writes an answer.  Nothing is asked of it yet: the answer is dropped (it was
         kept for the seat's first ask until the protocol carried the number of the ask: former PENDING_ISSUES 95), and when
