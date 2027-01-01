@@ -404,7 +404,7 @@ class UnnerveAirLockPickpocketTests(unittest.TestCase):
             lines1 = _turn(g1, 'Tackle', 'Splash')
         self.assertIsNone(atk1.base_item)
         self.assertEqual(dfn1.base_item, 'Leftovers')
-        self.assertTrue(any("Weavile 's Pickpocket" in l for l in lines1), lines1)
+        self.assertTrue(any("Weavile's Pickpocket" in l for l in lines1), lines1)
         # Observation reflects victim lost its item (Told tracks 'steal')
         self.assertIsNone(g1.get_state(1)['foe_team']['pkms'][0]['item'])
 
@@ -431,7 +431,7 @@ class UnnerveAirLockPickpocketTests(unittest.TestCase):
             lines3 = _turn(g3, 'Tackle', 'Splash')
         self.assertEqual(atk3.base_item, 'Leftovers')
         self.assertIsNone(dfn3.base_item)
-        self.assertTrue(any("Hoopa 's Magician" in l for l in lines3), lines3)
+        self.assertTrue(any("Hoopa's Magician" in l for l in lines3), lines3)
         self.assertFalse(any("Natural Cure" in l for l in lines3), lines3)
         self.assertIsNone(g3.get_state(0)['foe_team']['pkms'][0]['item'])
 

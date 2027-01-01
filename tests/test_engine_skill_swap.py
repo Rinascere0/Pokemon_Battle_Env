@@ -58,8 +58,8 @@ class SkillSwapTests(unittest.TestCase):
     def test_ordinary_abilities_are_exchanged(self):
         game, lines = _swap(STARMIE, _team(FODDER))
         self.assertEqual((_pivot(game, 0).ability, _pivot(game, 1).ability), ('Swift Swim', 'Natural Cure'))
-        self.assertTrue(_mentions(lines, "Starmie 's ability was changed to Swift Swim"))
-        self.assertTrue(_mentions(lines, "Magikarp 's ability was changed to Natural Cure"))
+        self.assertTrue(_mentions(lines, "Starmie's ability was changed to Swift Swim"))
+        self.assertTrue(_mentions(lines, "Magikarp's ability was changed to Natural Cure"))
 
     @quiet
     def test_the_game_goes_on_after_a_failed_swap(self):

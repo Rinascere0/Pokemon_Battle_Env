@@ -41,7 +41,7 @@ from ai.neural.env import DECIDED, TURN, BattleEnv, SwitchType   # noqa: E402
 
 WAIT, START, END = 0, 1, 2
 MAX_ROUNDS = 300
-_USE = re.compile(r"^(\w+) 's .* used (.*)!$")
+_USE = re.compile(r"^(\w+)'s .* used (.*)!$")
 _WASTE = ('already', "won't go", 'is already full')
 
 
@@ -275,10 +275,10 @@ def log_stats(text, names):
                 st['noeffect'] += 1
         if line.startswith('%s withdrew' % names[mover]):
             st['switch'] += 1
-        elif line.startswith('%s ' % other) and line.endswith('avoided the attack!'):
+        elif line.startswith("%s's" % other) and line.endswith('avoided the attack!'):
             st['missed'] += 1
         for side, name in enumerate(names):      # KOs are attributed to the owner, not the last user
-            if line.startswith('%s ' % name) and line.endswith('fainted!'):
+            if line.startswith("%s's" % name) and line.endswith('fainted!'):
                 stats[side]['fainted'] += 1
     return [stats[i][k] for i in range(len(names)) for k in keys]
 

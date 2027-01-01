@@ -58,7 +58,7 @@ class GastroAcidTests(unittest.TestCase):
             game = _battle(MEW, _team(FLYGON))
             lines = _turn(game, 'Gastro Acid', 'Splash')
             self.assertEqual(_pivot(game, 1).ability, None)
-            self.assertTrue(_mentions(lines, "Flygon 's ability was suppressed"))
+            self.assertTrue(_mentions(lines, "Flygon's ability was suppressed"))
             _turn(game, 'Earthquake', 'Splash')
             self.assertGreater(_lost(game, 1), 0)
 

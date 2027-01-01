@@ -6,6 +6,15 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-31
+
+### #180 — The battle log speaks English（原待修清单第 143 条）：所有格、its、解冻、开局一行
+
+- **是什么：** 战报每一行都由 `session/log.py` 的 `BattleLog.translate` 拼出，宝可梦主人的所有格一直多一个空格（`"Satoshi 's Entei"`），四处把所有格代词写成 `it's`。修复：所有格贴上（`"Satoshi's Entei"`；拼好的整行把 `"'s"` 前的多余空格收掉，所有格开头的分支也贴上：`"Entei's type changed to Flying!"`、`"[Entei's +illusion]"`、裸座位也一样 `"Bob's field"`）；`lost`/`heal` 说 `its health`，中毒的消耗拼对并说 `its poison`，`+brn` 说 `its burn`；解冻说 `thawed out!`（原来是 `is out of frozen!`）；开局一行说主人的宝可梦（`X's Pokémon: A/B/C`，原来写 `pokemons`）。同函数里三处同类缺陷顺手修掉、在此披露：`was destoryed!` → `destroyed`、`illusion disappeard!` → `disappeared`、Unnerve 的 `makes the pokemons on field to nervous to eat berries!` → `makes the Pokémon on the field too nervous to eat berries!`（原第 144 条 `remove_type` 没有措辞仍开着，它要先修引擎一侧重复的 `add_type`，不在本 PR 范围）。
+- **声明的连带：** `ai/arena.py` 的 `_USE` 与 `log_stats` 里两处按"名字 + 空格"认行的计数（`avoided the attack!` 记漏招、`fainted!` 记击倒）跟着新措辞走——条目点名了 `_USE`，两处计数是同一依赖，由钉住措辞的夹具找出；浪费回合的统计口径没变。
+- **验收：** 新增 `tests/test_log_wording.py`（lib 组，6 条；修复前失败——条目自己的验证配方在旧树上打出的就是旧句子）；钉着战报措辞的九个测试模块更新（`test_beats`、`test_smart_ai`、`test_engine_events`、`test_engine_exit`、`test_engine_gastro_acid`、`test_engine_skill_swap`、`test_rules_fixes_r4a`、`test_rules_fixes_r8`、`test_web_server`，连同 `test_smart_ai`/`test_arena`/`test_engine_events` 复跑 100 条全绿）；录制的夹具带上声明的替换——规则语料的期望文件按正规流程从本树新录的记录重新合成（`equivalence.py record --scenarios` 607 局、`decided 22 / timeout 585` 与 master 上现录的同一分布，timeout 是脚本对局按设计的结局；再 `rule_corpus.py --expected` 合成），`tests.test_rules_corpus` 连 digest 全绿；`equivalence_threaded_game.json.gz`、`equivalence_ui_samples.json`、五个 presenter 夹具带同样的替换（`test_wire`、`test_session`、`test_ui_presenter` 随后全绿）；`tests/replay_new_format.pbr.gz` **有意保留旧措辞**——它是历史文件 `replay_old_format.pkl.gz` 的转换产物，转换不改写文字（它的三条用例钉的正是这一点）；`test_web_server` 89 条全绿（开局一行的 34 字截断夹具随新措辞挪了一位）。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删去第 143 条；`CLAUDE.md` 的分组用例数按实测改对（多组的数字自上次更新后已漂移）。
+
 ## 2026-12-24
 
 ### #179 — A Choice lock is back at the first request after a Magic Room or an Embargo wears off (pending issue 210)

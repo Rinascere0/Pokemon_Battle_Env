@@ -535,13 +535,13 @@ class ASeatPlayedByAQueue(unittest.TestCase):
         session, seat, computer = self.session, self.seat, self.computer
         self.assertEqual((seat.play.waiting, seat.shown_at, session.request_of(1)), (4, [], None))
         self.assertEqual([msg['log'].startswith(start) for msg, start in zip(
-            computer.told[:3], ('The game between ', "Satoshi's pokemons: ", "BJK's pokemons: "))], [True, True, True])
+            computer.told[:3], ('The game between ', "Satoshi's Pokémon: ", "BJK's Pokémon: "))], [True, True, True])
         self.assertEqual((len(computer.told), session.request_of(0)), (3, 1))   # a computer's seat is asked through its adapter: shown at once
         self.assertEqual((session.submit(1, 1, {'type': SWITCH, 'item': 1}), session.agents[1].answer({'type': SWITCH, 'item': 1}),
                           session.agents[1].asked), (False, False, None))          # not shown the ask yet: neither taken nor kept
         self.assertEqual([(cut(msg['log']), msg['action_required'], at) for msg, at in self.play_all()],
-                         [(cut('The game between Satoshi and BJK started!'), None, 0.0), (cut("Satoshi's pokemons: Groudon-Primal/Arceus"), None, 0.2),
-                          (cut("BJK's pokemons: Magikarp/Magikarp/Magikarp/Magikarp/Magikarp/Magikarp"), None, 0.4),
+                         [(cut('The game between Satoshi and BJK started!'), None, 0.0), (cut("Satoshi's Pokémon: Groudon-Primal/Arceus"), None, 0.2),
+                          (cut("BJK's Pokémon: Magikarp/Magikarp/Magikarp/Magikarp/Magikarp/Magikarp"), None, 0.4),
                           ('', LEAD, 0.6)])
         self.assertEqual((session.request_of(1), session.agents[1].asked), (1, 1))
         self.assertEqual(session.agents[1].answer({'type': SWITCH, 'item': 1}), True)

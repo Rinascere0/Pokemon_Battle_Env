@@ -112,12 +112,12 @@ class WhereTheLinesGo(unittest.TestCase):
         self.assertEqual([beat['kind'] for beat in beats_made], ['move', 'text'])
         move, faint, round_ = beats_made[0]['parts'] + beats_made[1]['parts']
         self.assertEqual((move['kind'], move['move'], move['user'], move['target']), ('move', 'earthquake', (0, 2), (1, 0)))
-        self.assertEqual(lines(move), {'start': ["Alice 's Garchomp used Earthquake!"], 'hit': [
-            "(Bob 's Talonflame lost 72.5% of it's health!)", "It's super effective!", 'A critical hit!'], 'end': []})
+        self.assertEqual(lines(move), {'start': ["Alice's Garchomp used Earthquake!"], 'hit': [
+            "(Bob's Talonflame lost 72.5% of its health!)", "It's super effective!", 'A critical hit!'], 'end': []})
         self.assertEqual(hp_of(beats_made[0]['parts'][0]), {
             'start': [], 'hit': [[beats.HP, 1, 0, -72.5]], 'end': []})
         self.assertEqual((faint['clip'], faint['kind'], faint['user'], lines(faint)['start']),
-                         (beats.FAINT, 'faint', (1, 0), ["Bob 's Talonflame fainted!"]))
+                         (beats.FAINT, 'faint', (1, 0), ["Bob's Talonflame fainted!"]))
         self.assertEqual(lines(round_), ['\nRound 3'])
 
     def test_what_is_said_of_the_user_before_and_after_the_move(self):
@@ -127,14 +127,14 @@ class WhereTheLinesGo(unittest.TestCase):
                                     told('lost', GAR, val=40.0), told('recoil', TAL), told('lost', TAL, val=12.5),
                                     told('round', val=2)])[0]['parts']
         self.assertEqual(lines(move), {
-            'start': ["Bob 's Talonflame used Brave Bird!", "Bob 's Talonflame 's type changed to Flying!"],
-            'hit': ["(Alice 's Garchomp lost 40.0% of it's health!)"], 'end': []})
+            'start': ["Bob's Talonflame used Brave Bird!", "Bob's Talonflame's type changed to Flying!"],
+            'hit': ["(Alice's Garchomp lost 40.0% of its health!)"], 'end': []})
         self.assertEqual(hp_of(move)['hit'], [[beats.HP, 0, 2, -40.0]])
         # the recoil is a step of its own on the user (its line starts it); the HP it loses is told right after
         self.assertEqual((recoil['clip'], recoil['user'], lines(recoil)),
-                         ('common:healthdown', (1, 0), {'start': ["Bob 's Talonflame was hurt by the recoil!"],
+                         ('common:healthdown', (1, 0), {'start': ["Bob's Talonflame was hurt by the recoil!"],
                                                         'hit': [], 'end': []}))
-        self.assertEqual(after['lines'], [[beats.LOG, "(Bob 's Talonflame lost 12.5% of it's health!)"],
+        self.assertEqual(after['lines'], [[beats.LOG, "(Bob's Talonflame lost 12.5% of its health!)"],
                                           [beats.HP, 1, 0, -12.5]])
 
     def test_what_is_said_of_the_user_after_the_move_is_said_at_its_end(self):
@@ -147,16 +147,16 @@ class WhereTheLinesGo(unittest.TestCase):
         self.assertEqual([(part.get('clip'), part.get('user')) for part in beat['parts']],
                          [(None, (0, 2)), ('common:useitem', (0, 2)), (None, None)])
         self.assertEqual(lines(beat['parts'][0]), {
-            'start': ["Alice 's Garchomp used Earthquake!"],
-            'hit': ["(Bob 's Talonflame lost 30.0% of it's health!)", 'A critical hit!'],
+            'start': ["Alice's Garchomp used Earthquake!"],
+            'hit': ["(Bob's Talonflame lost 30.0% of its health!)", 'A critical hit!'],
             'end': []})
-        self.assertEqual(lines(beat['parts'][1]), {'start': ["Alice 's Garchomp knocked off Bob 's Talonflame's Leftovers!"],
+        self.assertEqual(lines(beat['parts'][1]), {'start': ["Alice's Garchomp knocked off Bob's Talonflame's Leftovers!"],
                                                    'hit': [], 'end': []})
-        self.assertEqual(lines(beat['parts'][2]), ["Alice 's Garchomp obtained Leftovers!"])
+        self.assertEqual(lines(beat['parts'][2]), ["Alice's Garchomp obtained Leftovers!"])
 
     def test_a_miss_and_a_failure_are_said_as_the_move_lands_and_at_its_end(self):
         missed = play([told('use', GAR, val='Earthquake'), told('avoid', TAL), told('round', val=4)])[0]['parts'][0]
-        self.assertEqual(lines(missed)['hit'], ["Bob 's Talonflame avoided the attack!"])
+        self.assertEqual(lines(missed)['hit'], ["Bob's Talonflame avoided the attack!"])
         failed = play([told('use', AGE, val='Toxic Spikes'), told('fail'), told('round', val=4)])[0]['parts'][0]
         self.assertEqual((lines(failed)['hit'], lines(failed)['end']), ([], ['But it failed!']))
 
@@ -192,7 +192,7 @@ class WhereTheLinesGo(unittest.TestCase):
         parts = beat[0]['parts']
         self.assertEqual([(part['clip'], part['user']) for part in parts],
                          [(None, (1, 0)), ('common:burn', (0, 2))])
-        self.assertEqual(lines(parts[1])['start'], ["Alice 's Garchomp was burned!"])
+        self.assertEqual(lines(parts[1])['start'], ["Alice's Garchomp was burned!"])
         end_of_turn = play([told('round', val=8), told('+psn', AGE), told('leftovers', GAR), told('heal', GAR, val=6.25),
                             told('+1', GAR, val='Attack'), told('+Sandstorm', TAL), told('sunnyday'),
                             told('confusion', TAL), told('protect', ROT)])
@@ -202,8 +202,8 @@ class WhereTheLinesGo(unittest.TestCase):
             ('common:poison', (0, 4)), ('common:healthup', (0, 2)), ('common:statup', (0, 2)),
             ('common:healthdown', (1, 0)), ('common:sun', None), ('common:confusion', (1, 0)),
             ('common:protect', (1, 3))])
-        self.assertEqual(lines(end_of_turn[0]['parts'][2]), {"start": ["Alice 's Garchomp restored HP with Leftovers."],
-                                                           'hit': [], 'end': ["(Alice 's Garchomp was healed 6.25% of it's health!)"]})
+        self.assertEqual(lines(end_of_turn[0]['parts'][2]), {"start": ["Alice's Garchomp restored HP with Leftovers."],
+                                                           'hit': [], 'end': ["(Alice's Garchomp was healed 6.25% of its health!)"]})
         self.assertEqual(hp_of(end_of_turn[0]['parts'][2])['end'], [[beats.HP, 0, 2, 6.25]])
 
     def test_the_terrain_and_what_is_told_of_a_pokemon_as_the_battle_goes(self):
@@ -264,13 +264,13 @@ class WhereTheLinesGo(unittest.TestCase):
         # the seat's pivot by the time the beat is sent
         self.assertEqual(beats.for_seat(beats_made[3], 0, CLIPS, lambda seat: 4)['parts'][1]['user'], ['my', 4])
         self.assertEqual([it for it in beats_made[3]['parts'][-1]['lines']], [
-            [beats.LOG, 'Pointed stone floated on Alice \'s field.'], [beats.LOG, "Alice 's Aegislash was hurt by Spikes!"]])
+            [beats.LOG, 'Pointed stone floated on Alice\'s field.'], [beats.LOG, "Alice's Aegislash was hurt by Spikes!"]])
 
     def test_the_loss_ends_the_beat_it_is_told_in(self):
         beats_made = play([told('use', GAR, val='Earthquake'), told('lost', TAL, val=100.0), told('faint', TAL),
                            told('lose', B)])
         self.assertEqual(len(beats_made), 1)
-        self.assertEqual(beats.text_of(beats_made[0]).split('\n')[-2:], ["Bob 's Talonflame fainted!", 'Bob lost!'])
+        self.assertEqual(beats.text_of(beats_made[0]).split('\n')[-2:], ["Bob's Talonflame fainted!", 'Bob lost!'])
 
     def test_lines_told_before_anything_is_a_beat_of_their_own(self):
         beat = play([told('sunnyday')])[0]
@@ -291,10 +291,10 @@ class WhatASeatIsSent(unittest.TestCase):
         first, second, third = alice
         # Bob's Ice Beam, as Alice sees it: the OppMove clip, on the foe and her own Pokémon
         self.assertEqual((first['clip'], first['user'], first['target']), ('oppmove:icebeam', ['foe', 0], ['my', 2]))
-        self.assertEqual(first['hit'], [[beats.LOG, "(Alice 's Garchomp lost 30.0% of it's health!)"],
+        self.assertEqual(first['hit'], [[beats.LOG, "(Alice's Garchomp lost 30.0% of its health!)"],
                                         [beats.HP, 'my', 2, -30.0]])
         self.assertEqual((second['clip'], second['user'], second['target'], second['hit']),
-                         ('move:icebeam', ['my', 2], ['foe', 0], [[beats.LOG, "Bob 's Talonflame avoided the attack!"]]))
+                         ('move:icebeam', ['my', 2], ['foe', 0], [[beats.LOG, "Bob's Talonflame avoided the attack!"]]))
         self.assertEqual((third['clip'], third['move']), (None, 'doubleedge'))      # no clip: a flash of its type
         bob = [beats.for_seat(beat, 1, CLIPS, field)['parts'][0] for beat in beats_made[:3]]
         self.assertEqual([(part['clip'], part['user'], part['target']) for part in bob],
@@ -323,7 +323,7 @@ class WhatASeatIsSent(unittest.TestCase):
         beats_made = play([told('use', GAR, val='Slack Off'), told('heal', GAR, val=50.0), told('round', val=2)])
         move, gain = beats_made[0]['parts'][:2]
         self.assertEqual((move['move'], move['user'], move['target']), ('slackoff', (0, 2), (0, 2)))
-        self.assertEqual(lines(move), {'start': ["Alice 's Garchomp used Slack Off!"], 'hit': [], 'end': []})
+        self.assertEqual(lines(move), {'start': ["Alice's Garchomp used Slack Off!"], 'hit': [], 'end': []})
         self.assertEqual(hp_of(move), {'start': [], 'hit': [], 'end': []})           # the HP regained: the step of its own
         self.assertEqual((gain['clip'], gain['user'], gain['target'], lines(gain)['start'], hp_of(gain)['start']),
                          ('common:healthup', (0, 2), None, [told('heal', GAR, val=50.0)[1]], [[beats.HP, 0, 2, 50.0]]))
@@ -331,7 +331,7 @@ class WhatASeatIsSent(unittest.TestCase):
             part = beats.for_seat(beats_made[0], seat, CLIPS, lambda s: 2)['parts'][0]
             self.assertEqual((part['user'], part['target']), ([side, 2], [side, 2]))
         move = play([told('use', GAR, val='Conversion'), told('change_type', GAR, val='Flying'), told('round', val=2)])[0]['parts'][0]
-        self.assertEqual(lines(move), {'start': ["Alice 's Garchomp used Conversion!"], 'hit': [told('change_type', GAR, val='Flying')[1]],
+        self.assertEqual(lines(move), {'start': ["Alice's Garchomp used Conversion!"], 'hit': [told('change_type', GAR, val='Flying')[1]],
                                        'end': []})
         # a move made on the other side is as it was
         move = play([told('use', GAR, val='Earthquake'), told('lost', TAL, val=72.5)])[0]['parts'][0]
@@ -482,7 +482,7 @@ class TheLogInBeats(unittest.TestCase):
         game.log.watch(None)
         game.log.add(actor=GAR, event='use', val='Earthquake')
         self.assertEqual([beat['kind'] for beat in game.sent], ['text'])     # what was kept went first, as it was kept
-        self.assertEqual(sent, ["Alice 's Garchomp used Earthquake!"])        # then the events again, one by one
+        self.assertEqual(sent, ["Alice's Garchomp used Earthquake!"])        # then the events again, one by one
         self.assertEqual(len(game.sent), 1)
 
     def test_a_copy_of_the_log_keeps_no_beats_and_is_asked_for_nothing(self):
@@ -497,7 +497,7 @@ class TheLogInBeats(unittest.TestCase):
         game.log.asked = None                     # as a copy made just then would have it, with no beats
         game.log.beats = None                     # (``_Beats.__deepcopy__`` answers None)
         game.log.add(actor=GAR, event='use', val='Earthquake')
-        self.assertEqual((sent, game.log.asked, game.log.beats), (["Alice 's Garchomp used Earthquake!"], False, None))
+        self.assertEqual((sent, game.log.asked, game.log.beats), (["Alice's Garchomp used Earthquake!"], False, None))
 
     def test_a_beat_is_sent_and_the_thread_of_the_battle_goes_back_at_once(self):
         """Since batch 4j of the refactor the pace is the seat's own (``session/play.py``): a beat is sent and the
@@ -598,7 +598,7 @@ class StandingPerCue(unittest.TestCase):
         before = self._pair('Garchomp', 1.0, 'Talonflame', 1.0)
         after = self._pair('Garchomp-Mega', 1.0, 'Talonflame', 1.0)
         got = self._run([
-            (before, told('mega', self.MY0, val='Garchomp-Mega', text="Alice 's Garchomp mega evolved!")),
+            (before, told('mega', self.MY0, val='Garchomp-Mega', text="Alice's Garchomp mega evolved!")),
             (after, told('use', self.MY0, val='Earthquake')),
         ])
         self.assertEqual([b['kind'] for b in got], ['move'])
@@ -657,7 +657,7 @@ class StandingPerCue(unittest.TestCase):
         before = self._pair('Garchomp', 1.0, 'Talonflame', 1.0)
         after = self._pair('Garchomp-Mega', 1.0, 'Talonflame', 1.0)
         got = self._run([
-            (before, told('mega', self.MY0, val='Garchomp-Mega', text="Alice 's Garchomp mega evolved!")),
+            (before, told('mega', self.MY0, val='Garchomp-Mega', text="Alice's Garchomp mega evolved!")),
             (after, told('use', self.MY0, val='Earthquake')),
         ])
         # Beat 0 has 6 cues (mega step + move step): cues 0 and 1 (the clip of the evolution) are as ``before`` --

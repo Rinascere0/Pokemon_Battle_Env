@@ -576,22 +576,22 @@ class HarnessTests(unittest.TestCase):
 
     LOG = "\n".join([
         "Round 1",
-        "Satoshi 's Tapu Fini used Taunt!",
-        "BJK 's Crawdaunt is already taunted!",          # a wasted status move
-        "Satoshi 's Tapu Fini used Hydro Pump!",
-        "BJK 's Crawdaunt avoided the attack!",
+        "Satoshi's Tapu Fini used Taunt!",
+        "BJK's Crawdaunt is already taunted!",          # a wasted status move
+        "Satoshi's Tapu Fini used Hydro Pump!",
+        "BJK's Crawdaunt avoided the attack!",
         "Satoshi withdrew Tapu Fini!",                   # counted for whoever moved last: BJK now
-        "BJK 's Crawdaunt used U-turn!",
-        "(Satoshi 's Magikarp lost 10.0% of it's health!)",
-        "Satoshi 's Magikarp was influenced by Toxic Spikes!",
-        "Satoshi 's Magikarp is already poisoned!",      # not a move of the last mover (BJK)
+        "BJK's Crawdaunt used U-turn!",
+        "(Satoshi's Magikarp lost 10.0% of its health!)",
+        "Satoshi's Magikarp was influenced by Toxic Spikes!",
+        "Satoshi's Magikarp is already poisoned!",      # not a move of the last mover (BJK)
         "BJK withdrew Crawdaunt!",                       # the pivot
         "BJK sent out Heatran!",
-        "BJK 's Heatran used Magma Storm!",
-        "(Satoshi 's Latias lost 10.0% of it's health!)",
-        "Satoshi 's Latias was already trapped!",        # the move did land: no wasted turn
-        "Satoshi 's Latias used Recover!",
-        "Satoshi 's Heatran used Stealth Rock!",
+        "BJK's Heatran used Magma Storm!",
+        "(Satoshi's Latias lost 10.0% of its health!)",
+        "Satoshi's Latias was already trapped!",        # the move did land: no wasted turn
+        "Satoshi's Latias used Recover!",
+        "Satoshi's Heatran used Stealth Rock!",
         "But it failed!",
     ])
 
