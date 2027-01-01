@@ -591,6 +591,44 @@ class FailureReports(unittest.TestCase):
             env.step({0: 0, 1: 0})
 
 
+class AStalledFlowCrashes(unittest.TestCase):
+    """``_go_on`` used to turn for ever when the flow could not move (the four mutation cases the
+    entry lists): now a lap that neither changes the request nor counts a round raises, and
+    ``step`` reports a crash with where the battle stood (pending issue 113)."""
+
+    def _env_at(self, battle):
+        env = BattleEnv([EnvPlayer(), EnvPlayer()])
+        _game(env, (3, 17), 902, random.Random(15))
+        battle.game = env.game
+        env.battle = battle
+        env._call_switch = lambda player: None      # the watchdog is the point, not the switch
+        return env
+
+    def test_waiting_for_nothing_and_no_round_counting(self):
+        """A flow that waits for nothing, is not done, and whose rounds do not count: the next
+        round it opens led nowhere, as when ``Battle.next_round`` was mutated to a no-op."""
+        stuck = types.SimpleNamespace(done=False, pending=None, round=0,
+                                      next_round=lambda: types.SimpleNamespace(events=[]))
+        env = self._env_at(stuck)
+        with self.assertRaises(RuntimeError) as cm:
+            env._go_on()
+        self.assertIn('stopped moving', str(cm.exception))
+        self.assertIn('waits for nothing', str(cm.exception))
+
+    def test_an_in_turn_request_a_served_switch_does_not_pass(self):
+        """A switch the engine forces inside a turn, where ``Battle.served`` was mutated not to
+        move the flow: the same request stands there again, and the loop says so instead of
+        turning for ever."""
+        request = types.SimpleNamespace(id=7, kind=IN_TURN, seats=(0,))
+        stuck = types.SimpleNamespace(done=False, pending=request, round=0,
+                                      served=lambda request_id: types.SimpleNamespace(events=[]))
+        env = self._env_at(stuck)
+        with self.assertRaises(RuntimeError) as cm:
+            env._go_on()
+        self.assertIn('stopped moving', str(cm.exception))
+        self.assertIn('in_turn', str(cm.exception))
+
+
 class BuiltInPlayers(unittest.TestCase):
     """The existing AIs can sit at the table unchanged."""
 

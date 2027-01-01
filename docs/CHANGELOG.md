@@ -8,12 +8,19 @@
 
 ## 2027-01-01
 
+### #207 — The training env stops when the engine stops; the evaluator stops writing on the engine's objects (pending issue 113; 123 progressed)
+
+- **`BattleEnv._go_on` 有了看门狗（原第 113 条）**：`while True` 的每一圈，对局必须比上一圈往前走了（等着的请求变了，或回合数变了——回合读 `battle.round`，即流程自己的计数），否则抛出，`step` 按引擎出错处理：非严格模式记 `CRASH` 与栈，严格模式原样抛。条目点名的四种变异（`Battle.served` 不让流程走、`Battle.next_round` 什么也不开、环境的换人交不上去、环境开不出下一回合）各有回归：桩对局停在原地，看门狗带着停点说 `stopped moving`，整模块 24 条 3.6 秒（改前这种情况转到时限）。
+- **策略 AI 的估值记号离开引擎对象（原第 123 条，进展）**：`Evaluator` 的 `_fresh`/`_sig`/`_eid` 三个缓存挪进估值器自己的弱键表（按对象弱键，无 id 复用别名；条目建议的 (座位,位置) 键被弱键替代——同样不写在对象上），AI 的行为不变（`test_smart_ai`、`test_genius_ai`、`test_smart_ai_told`、`test_arena`、`test_genius_styles` 95+98 条全绿）。`FoeMon._speeds` 与 `_speeds_resolved` 留在对象上：它们是假设对局的一部分，必须随复制走。随后按条目的次序量了复制：`TurnFlow.clone()` 200 微秒/次（master 干净导出 204，缓存挪走只省 2 %），模拟层复制 17 微秒——第二眼不换引擎复制（数量级之差，非当年的 23–29 %）。条目留开，进展记在条目里。
+- **验收：** `tests.test_rl_env` 24 条、`tests.test_smart_ai`+`tests.test_genius_ai` 98 条、`tests.test_smart_ai_told`+`tests.test_arena`+`tests.test_genius_styles` 95 条全绿；`check_docs` 0 断链。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 113 条，第 123 条记进展。
 ### #206 — Dead members and lint findings in the window, the server and the desktop client (pending issues 148, 145)
 
 - **五个没人读的成员删掉（原第 148 条；4e 已删 `Game` 三个和 `UI_Player.last_status`，这是剩下的）**：`net/server.py` 的 `Server.users`、`app/desktop.py` 的 `Client.inited`/`Client.key_id`/`Client._offline_team_choice`（写入处随 `apply_team_choice_to_player` 保留、属性不再存）与 `ui/battle_window.py` 的 `_BATTLE_LOG_HR_HTML`，页面的客户端照桌面接口写的两处（`web/net.js` 的 `inited`、`_offline_team_choice`）一并删。`Client.key_id` 顺带少消耗一个全局随机数（原第 75 条同源）。对每个名字在全仓非测试源码里数过：只剩定义或赋值。
 - **窗口里 ruff 的具体发现清掉（原第 145 条）**：`ui/battle_window.py` 的四个没用到的 import（`COLUMN`、`QComboBox`、`QRect`、`read_team`）、末尾 `run()` 里没用的局部变量 `app`、一处多余的分号；`app/desktop.py` 随 `key_id` 删除后多余的 `import random` 一起。同一组选择（E4/E7/E9/F）在这几个文件上从 12 条降到 **6 条 E402**——条目里写明留下的那类（`sys.path` 处理之后的模块顶部 import），不改。
 - **验收：** `tests.test_ui_client tests.test_ui_status tests.test_server_session tests.test_server` 162 条全绿；desktop + web 两组门禁见 PR 描述；`check_docs` 0 断链。
 - **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 148、145 条。
+(The training env stops when the engine stops (pending issue 113); the evaluator's marks leave the engine's objects (123, progressed))
 
 ### #186 — Docs accuracy sweep (pending issues 77, 78, 119, 131, 135, 147, 156, 193)
 

@@ -12,6 +12,8 @@ clones with the damage roll pinned, so static estimates agree with simulations.
 A per-decision memo (keyed by a signature of everything ``calc_dmg`` reads)
 keeps the thousands of evaluations cheap.
 """
+import weakref
+
 from data.rules.gen7 import CONFUSION_SELF_HIT
 
 from engine.queries import get_attr_fac, imm_ground
@@ -52,6 +54,11 @@ class Evaluator:
         self.sig_ids = {}
         self.env_ids = {}
         self.move_ids = {}
+        # the memo marks used to live on the engine's objects (``_fresh`` / ``_sig`` / ``_eid``),
+        # which made ``TurnFlow.clone()`` copy them one by one (pending issue 123); they are pure
+        # caches, so a weak-keyed table by the object is the same memo without the weight
+        self.mon_memo = weakref.WeakKeyDictionary()
+        self.env_memo = weakref.WeakKeyDictionary()
 
     def reset(self, utils):
         self.utils = utils
@@ -60,6 +67,8 @@ class Evaluator:
         self.sig_ids.clear()
         self.env_ids.clear()
         self.move_ids.clear()
+        self.mon_memo.clear()
+        self.env_memo.clear()
 
     # ---------------------------------------------------------------- memo keys
     @staticmethod
@@ -71,19 +80,19 @@ class Evaluator:
 
     def refresh(self, mon, env):
         """Make sure the stat / ability / item fields derived by ``calc_stat`` are current."""
-        d = mon.__dict__
-        if d.get('_fresh') != self.stamp:
+        memo = self.mon_memo.get(mon)
+        if memo is None or memo[0] != self.stamp:
             mon.calc_stat(env, None)
-            d['_fresh'] = self.stamp
-            d.pop('_sig', None)
+            self.mon_memo[mon] = [self.stamp, None]
 
     def _sid(self, mon, env, other):
         """Small id for the mon's damage-relevant state (covers every input of ``calc_dmg``)."""
-        d = mon.__dict__
-        k = d.get('_sig')
+        memo = self.mon_memo.get(mon)
+        k = memo[1] if memo else None
         if k is not None and k[0] == self.stamp:
             return k[1]
         self.refresh(mon, env)
+        memo = self.mon_memo[mon]
         sl, vs, rd = mon.stat_lv, mon.vstatus, mon.round_dmg
         sid = self._intern(self.sig_ids, (
             mon.name, mon.lv, mon.HP, mon.maxHP, mon.Atk, mon.Satk, mon.Def, mon.Sdef, mon.Spe,
@@ -92,13 +101,12 @@ class Evaluator:
             vs['protect'], mon.used_move, mon.to_switch, mon.off_field, mon.metronome,
             mon.multi_count, mon.lock_round, rd['Physical'], rd['Special'], mon.flash_fire,
             mon.charge, mon.switch_on))
-        d['_sig'] = (self.stamp, sid)
+        memo[1] = (self.stamp, sid)
         return sid
 
     def _eid(self, env):
         """Small id for the field state that modifies damage."""
-        d = env.__dict__
-        k = d.get('_eid')
+        k = self.env_memo.get(env)
         if k is not None and k[0] == self.stamp:
             return k[1]
         s0, s1 = env.side_condition
@@ -107,8 +115,9 @@ class Evaluator:
             env.weather, env.terrain, pw['mudsport'], pw['watersport'], pw['trickroom'],
             s0['reflect'], s0['lightscreen'], s0['auroraveil'],
             s1['reflect'], s1['lightscreen'], s1['auroraveil']))
-        d['_eid'] = (self.stamp, eid)
-        return eid
+        k = (self.stamp, eid)
+        self.env_memo[env] = k
+        return k[1]
 
     def _mid(self, move):
         mid = self.move_ids.get(id(move))
