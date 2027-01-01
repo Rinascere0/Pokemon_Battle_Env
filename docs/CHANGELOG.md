@@ -8,6 +8,13 @@
 
 ## 2027-01-01
 
+### #206 — Dead members and lint findings in the window, the server and the desktop client (pending issues 148, 145)
+
+- **五个没人读的成员删掉（原第 148 条；4e 已删 `Game` 三个和 `UI_Player.last_status`，这是剩下的）**：`net/server.py` 的 `Server.users`、`app/desktop.py` 的 `Client.inited`/`Client.key_id`/`Client._offline_team_choice`（写入处随 `apply_team_choice_to_player` 保留、属性不再存）与 `ui/battle_window.py` 的 `_BATTLE_LOG_HR_HTML`，页面的客户端照桌面接口写的两处（`web/net.js` 的 `inited`、`_offline_team_choice`）一并删。`Client.key_id` 顺带少消耗一个全局随机数（原第 75 条同源）。对每个名字在全仓非测试源码里数过：只剩定义或赋值。
+- **窗口里 ruff 的具体发现清掉（原第 145 条）**：`ui/battle_window.py` 的四个没用到的 import（`COLUMN`、`QComboBox`、`QRect`、`read_team`）、末尾 `run()` 里没用的局部变量 `app`、一处多余的分号；`app/desktop.py` 随 `key_id` 删除后多余的 `import random` 一起。同一组选择（E4/E7/E9/F）在这几个文件上从 12 条降到 **6 条 E402**——条目里写明留下的那类（`sys.path` 处理之后的模块顶部 import），不改。
+- **验收：** `tests.test_ui_client tests.test_ui_status tests.test_server_session tests.test_server` 162 条全绿；desktop + web 两组门禁见 PR 描述；`check_docs` 0 断链。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 148、145 条。
+
 ### #186 — Docs accuracy sweep (pending issues 77, 78, 119, 131, 135, 147, 156, 193)
 
 一轮 L0 纯文档清理，把八条"文档"类待修条目一次修掉，没有代码改动；`tools/check_docs.py` 全绿（34 个 Markdown 文件、869 条相对链接）。

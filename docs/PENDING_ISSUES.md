@@ -52,9 +52,7 @@
 | 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
 | 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
 | 144 | Burn Up 用掉火属性以后战报里没有这一句：引擎报的 `remove_type` 事件在日志里没有对应的措辞，写好了的那一支因为重复的 `add_type` 永远走不到 | 界面 | 无（502 个队伍文件里没有带 Burn Up 的） |
-| 145 | `ui/battle_window.py` 里 ruff 的 44 条旧发现（没用到的 import 和局部变量、没有占位符的 f-string、多余的分号、`sys.path` 之后的 import 和星号导入） | 工程 | — |
 | 146 | 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉 | 界面 | — |
-| 148 | 对局、服务器、客户端和窗口里五处写了定义、赋了值而没有人用的成员（`Client.key_id` 等；原有九处，4e 随线程版对局删了四处） | 工程 | — |
 | 152 | 开着动画时桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新 | 界面 | — |
 | 153 | 倒下那一下的 HP 条被同一节拍里后面的提示点冲掉，场上留着 `0.0%`（两头都有，Speed 4× 下偶发） | 界面 | — |
 | 154 | 联机服务器停在一场刚认输的对局上时，对局的线程（4e 起是会话的线程）在 `game_end` 里 `KeyError` | 工程 | — |
@@ -621,20 +619,6 @@
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 记第 143 条时读同一个函数见到，没有修。
 
-### 145. `ui/battle_window.py` 里 ruff 的 44 条旧发现：两个没用到的 import、两个没用的局部变量、两个没有占位符的 f-string、一个多余的分号，以及文件开头 `sys.path` 之后的 import 和 `engine.ids` 的星号导入
-
-- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F ui/battle_window.py` 报 44 条，`master` 的 `f47dfda` 上就是这 44 条：F401 两条（`QComboBox`、`QRect` 引入了没有用到；前者是 #69 把 Speed 的下拉框换成图标按钮以后留下的），F841 两条（局部变量 `ff` 和文件末尾 `__main__` 那一段的 `app` 赋了值没有用），F541 两条（没有占位符的 f-string），E703 一条（一句末尾多余的分号），E402 六条（模块顶部的 import 不在文件开头：前面有 `sys.path` 的处理），F403 一条和 F405 二十九条（`from engine.ids import *`，以及从它来的名字）。后两种共 37 条，是这个文件原来的写法。
-- 位置：`ui/battle_window.py` 开头的 import 和文件末尾 `__main__` 那一段；`from engine.ids import *` 及用到它的函数。
-- 规则：—（代码的卫生）。
-- 影响：没有运行时的影响。
-- 连带：第 132 条（`net/server.py` 的两条 F401）。仓库没有 lint 的配置，别的旧文件没有查过；#62 只清了大厅那几个文件里的九处。
-- 建议：删掉两个没用到的 import、两个没用的局部变量和那个分号，去掉两个 f-string 的 `f` 前缀（共七处，只动这几行，跑 `tests.test_ui_client`、`tests.test_ui_status`）；`sys.path` 之后 import 和星号导入的 37 条留不改，或者另议。
-- 验证：`ruff check --isolated --no-cache --select E4,E7,E9,F ui/battle_window.py`（`f47dfda` 上 44 条；#72 的分支上也是 44 条，同样的条目）。
-- 级别：P3。
-- 来源：历史遗留。2026-12-07 做对战窗口重排那一轮（PR #72）对改过的每个 Python 文件跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要另行修，记在这里等答复。
-- 进展（2026-12-09，重构阶段 4f-1 和 4f-2，PR #87、#88）：重新数过，没有修。4f-1 把样式函数搬走之后是 37 条：`ui/battle_window.py` 34 条（建议里的两个 f-string、没用的 `ff` 和那个分号跟着样式函数到了 `ui/styles.py`，那里现在是 3 条：两个 f-string、一个没用的局部变量），`ui/format.py` 没有条。4f-2 把展示器搬走之后是 25 条：`ui/battle_window.py` 22 条（F401 两条 `QComboBox`、`QRect`；F841 一条 `app`；E703 一条；E402 4 条；F403 一条和 F405 13 条），`ui/styles.py` 3 条，`ui/format.py`、`ui/presenter.py` 没有条；两批都没有新的发现。建议里那几处现在分散在两个文件里，条数要照上面的重新对；星号导入和从它来的名字（F403 加 F405，共 14 条）还在窗口里。
-- 进展（2026-12-10，重构阶段 4g，PR #89）：重新数过，没有修，这一批没有新的发现。窗口照旧：`ui/battle_window.py` 22 条、`ui/styles.py` 3 条（4g 在窗口里只换了收消息的那一段）。这一批改动的 18 个 Python 文件和 `ui/format.py`、`ui/styles.py`、`ui/presenter.py` 一起，同一组选择（E4、E7、E9、F）：`master` 39 条，这一批之后 37 条；三个新文件（`net/` 的两个、`tests/test_net_protocol.py`）没有条。少掉的两条是 `net/server.py` 的 `ThreadPoolExecutor`（第 132 条）和 `tests/test_wire.py` 的 `re`。剩下不在窗口和 `ui/styles.py` 里的 12 条原来就有：`session/game.py` 3 条、`ui/ui_player.py` 4 条（都是 `engine.ids` 的星号导入和从它来的名字），`tests/test_web_server.py` 1 条（E402），`tests/test_ui_lobby.py` 1 条（没用的局部变量 `third`），`tools/ui_dump.py` 1 条（没用的 `tempfile`），`tools/wire.py` 1 条（没用的局部变量 `real_build`），`net/server.py` 1 条（第 132 条）。
-
 ### 146. 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉
 
 - 症状：网页客户端开在 320×568 的屏上（iPhone SE 第一代那一类的宽度），人机对局轮到玩家出招，场地顶上那句 "Choose a move or switch" 放不进它的框：字从两头的边框上压过去，最后一个字母（"switch" 的 h）在窗口的右边缘被截掉。同一行左边的回合标记（"Round 1"）放得下。360×640 和 390×844 上都放得下。
@@ -645,23 +629,6 @@
 - 验证：2026-12-07 在无头 Chromium 里量这两个元素的外框和内容的宽度（`scrollWidth`），`master` 的 `f47dfda` 的页面和 PR #72 的分支上一样：320×568 上回合标记 (10, 8, 178, 28)、内容 176，提示 (190, 8, 120, 28)、内容 126；360×640 上提示 160 对 158；390×844 上 190 对 188。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 做对战窗口重排（PR #72）验收时看手机的截图见到的；重排前后一样，不属于那一轮的范围，没有修。
-
-### 148. 对局、服务器、客户端和窗口里五处写了定义、赋了值而没有人用的成员
-
-- 症状：这些成员在 `master` 的 `0bae97b` 上只有定义或赋值，没有一处读它，`tests/` 里也没有：
-  - `session/game.py`：`Game.set_ui`（第 181 行；它往里添的 `self.ui` 在 `Game` 里从来没有赋过值）、`Game.get_ui_player`（193）、`Game.force_wait`（313）；
-  - `net/server.py`：`Server.users`（56）；
-  - `app/desktop.py`：`Client.inited`（26）、`Client.key_id`（39：每建一个客户端，从模块级的 `random` 抽一个 1 到 10000 的数，和第 75 条是同一类）、`Client._offline_team_choice`（32、103）；页面的客户端照桌面的接口写的两处同样没有人读（`web/net.js` 第 120、265 行）；
-  - `ui/ui_player.py`：`UI_Player.last_status`（14、69；等价工具里照着写的座位也有，`tools/equivalence.py` 第 912、929 行）；
-  - `ui/battle_window.py`：`_BATTLE_LOG_HR_HTML`（150）。
-- 位置：见上。
-- 规则：—（代码的卫生）。
-- 影响：没有运行时的影响，只是读代码的人会以为它们有用；`Client.key_id` 让每建一个客户端多消耗一个全局随机数。
-- 建议：删掉。[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4e（删线程版）会一并删 `Game` 的那三个；其余的另议。
-- 验证：对每个名字在非测试的源码里数它作为属性或名字出现的行，只剩定义或赋值那一行（2026-12-07，`0bae97b`）。
-- 级别：P3。
-- 来源：历史遗留。2026-12-07 为阶段 4 的方案读代码（对照 `0bae97b`）时见到的；不属于那一轮的范围（只写方案），记在这里等答复。
-- 进展（2026-12-09，重构阶段 4e，PR #83）：`Game.set_ui`、`Game.get_ui_player`、`Game.force_wait` 和 `UI_Player.last_status`（等价工具里照着写的那个一起）随线程版对局删除，`tests/test_game_shutdown.py` 的 `NoThreadOfTheGame` 守着 `Game`、`Player` 和窗口的玩家里没有它们。另有一处同类的、这一批没有动：`net/server.py` 的 `start_session` 给 `game.thread` 赋的值，`shutdown_and_join` 不再等它之后只有 `tests/test_server_session.py` 读。其余五处在 4e 的树上数过，照旧只有定义或赋值（`Server.users`、`Client.inited`、`Client.key_id`、`Client._offline_team_choice`、`_BATTLE_LOG_HR_HTML`），没有动。
 
 ### 152. 开着动画时，桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新
 

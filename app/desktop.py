@@ -1,6 +1,5 @@
 import copy
 import os
-import random
 
 from PyQt5.QtCore import QObject, pyqtSignal, QTimer, Qt, QThread
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
@@ -36,13 +35,11 @@ class Client(QObject):
         super().__init__()
         # plyaer id
         self.uid= uid
-        self.inited = True
         self.ui = None
 
         # offline
         self.game = None
         self.team_wire_payload = 'RANDOM'
-        self._offline_team_choice = None
         self._watching = False        # the window animates the battle: the events reach it in beats (see ``watch``)
         # what this seat is told of its battle, shown at the seat's pace (session/play.py): the game's messages are
         # put here as they are told and the frames of a server as they are read; the window is shown them, one by one,
@@ -54,7 +51,6 @@ class Client(QObject):
         self.socket = QTcpSocket(self)
         self.signals = ClientSignals()
         # key of client socket in server
-        self.key_id = random.randint(1,10000)
         # the online protocol (net/protocol.py): what the frames of the server mean for the window, and the frames as
         # they come over the socket
         self.protocol = protocol.Messages()
@@ -158,7 +154,6 @@ class Client(QObject):
             self.team_wire_payload = choice.to_wire()
 
     def apply_team_choice_to_player(self, choice):
-        self._offline_team_choice = choice
         if self.game is None or self.uid >= len(self.game.players):
             return
         pl = self.game.players[self.uid]
