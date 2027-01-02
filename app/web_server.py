@@ -382,6 +382,7 @@ def _shown_with(presenter, state, asked, beat=None, me=None, **flags):
 
 _ASSET_SPRITES = None    # the file names under resource/assets/pkm/, listed once
 _ASSET_ICONS = None      # icon/<file> -> bytes, read from icon.zip once
+_ASSET_NO_GIF = set()    # sprite files (prefix, name) on disk that hold no GIF (an old checkout kept 404 pages)
 
 
 def _asset_root(*parts):
@@ -399,9 +400,29 @@ def _asset_sprite_files():
     return _ASSET_SPRITES
 
 
+def _sprite_is_gif(prefix, name):
+    """Whether the sprite file ``prefix/name`` on disk holds a GIF.  The assets once kept 404
+    pages where Showdown had no art (pending issues 18 and 98): a file that is no GIF counts as
+    missing, and the species' sprite is served instead."""
+    at = (tuple(prefix), name)
+    if at in _ASSET_NO_GIF:
+        return False
+    try:
+        with open(_asset_root(*prefix, name), 'rb') as f:
+            head = f.read(6)
+    except OSError:
+        return False
+    if head not in (b'GIF87a', b'GIF89a'):
+        _ASSET_NO_GIF.add(at)
+        return False
+    return True
+
+
 def _icon_entry(name):
     """An entry of ``icon.zip`` (``icon/<file>``) as bytes, or None.  Read once, shared by every
-    page; the desktop client unpacks the same zip into ``resource/icon/`` on its first start."""
+    page; the desktop client unpacks the same zip into ``resource/icon/`` on its first start.
+    An entry that holds no PNG counts as none: the assets once kept 404 pages in the zip
+    (pending issue 98), and they are never served as a picture."""
     global _ASSET_ICONS
     if _ASSET_ICONS is None:
         icons = {}
@@ -409,7 +430,9 @@ def _icon_entry(name):
             with zipfile.ZipFile(_asset_root('icon.zip')) as archive:
                 for entry in archive.namelist():
                     if entry.startswith('icon/') and _ICON_NAME.match(entry[5:]):
-                        icons[entry[5:]] = archive.read(entry)
+                        data = archive.read(entry)
+                        if data.startswith(b'\x89PNG\r\n\x1a\n'):
+                            icons[entry[5:]] = data
         except (OSError, zipfile.BadZipFile):
             pass
         _ASSET_ICONS = icons
@@ -418,13 +441,16 @@ def _icon_entry(name):
 
 def _sprite_file_of(name):
     """The sprite file of ``name`` as the assets have it, or None: a form without a sprite
-    of its own (Gastrodon-East) gets the one of its species (pending issue 142)."""
-    fname = str(name).replace(' ', '-').lower() + '.gif'
-    if fname not in _asset_sprite_files():
-        fname = str(name).rsplit('-', 1)[0].replace(' ', '-').lower() + '.gif'
-        if fname not in _asset_sprite_files():
+    of its own gets that of its species (pending issue 142) -- one hyphen segment less at a
+    time down to the species (Necrozma-Dawn-Wings: Necrozma-Dawn, then Necrozma)."""
+    stem = str(name).replace(' ', '-').lower()
+    while True:
+        fname = stem + '.gif'
+        if _sprite_is_gif(('pkm',), fname):
+            return fname
+        if '-' not in stem:
             return None
-    return fname
+        stem = stem.rsplit('-', 1)[0]
 
 
 def sprite_url_of(name):
@@ -441,12 +467,14 @@ def _icon_is_picture(key):
 
 def _icon_file_of(name):
     """The file of ``name``'s small icon as ``icon.zip`` has it, or None: a form with no icon
-    of its own gets that of its species, and an entry that is not a picture (``icon.zip`` holds
-    a few 404 pages) counts as missing -- for the form and for the species (pending issues 98,
-    99 and 100).  As ``team_art.mini_icon`` resolves them."""
+    of its own gets that of its species -- one hyphen segment less at a time down to the
+    species --, and an entry that is not a picture counts as missing, for the form and for
+    the species (pending issues 98, 99 and 100).  As ``team_art.mini_icon`` resolves them."""
     key = icon_key(name)
-    if not _icon_is_picture(key) and '-' in str(name):   # a form: its species' icon
-        key = icon_key(str(name).rsplit('-', 1)[0])
+    stem = str(name)
+    while not _icon_is_picture(key) and '-' in stem:
+        stem = stem.rsplit('-', 1)[0]
+        key = icon_key(stem)
     return key + '.png' if _icon_is_picture(key) else None
 
 
@@ -1825,17 +1853,19 @@ class WebServer(object):
 
     def _sprite_path(self, parts, prefix):
         """The file of ``/assets/pkm/...`` as the assets have it: a form without a sprite of its
-        own (Gastrodon-East) is served its species' (pending issue 142), the same rule the setup
-        dialog's preview and ``sprite_url`` follow.  Nothing else falls back."""
+        own is served its species' (pending issue 142) -- one hyphen segment less at a time down
+        to the species (Necrozma-Dawn-Wings: Necrozma-Dawn, then Necrozma) --, the same rule
+        ``sprite_url_of`` follows, and a file that holds no GIF counts as missing (pending issue
+        18: the assets once kept 404 pages).  Nothing else falls back."""
         name = parts[-1]
-        path = self._asset_root(*prefix, name)
-        if not os.path.isfile(path) and '-' in name:
-            stem, dot, ext = name.rpartition('.')
-            fallen = stem.rsplit('-', 1)[0] + dot + ext
-            path = self._asset_root(*prefix, fallen)
-            if not os.path.isfile(path):
-                path = self._asset_root(*prefix, name)     # the 404 says the missing name
-        return path
+        if _sprite_is_gif(prefix, name):
+            return self._asset_root(*prefix, name)
+        stem, dot, ext = name.rpartition('.')
+        while '-' in stem:
+            stem = stem.rsplit('-', 1)[0]
+            if _sprite_is_gif(prefix, stem + dot + ext):
+                return self._asset_root(*prefix, stem + dot + ext)
+        return self._asset_root(*prefix, name)     # the 404 says the missing name
 
     def asset(self, handler, rest, head):
         """``/assets/...``: the art under ``resource/`` (and the animations of ``resource/assets/fx/``)."""

@@ -311,19 +311,32 @@
   // The animation's own 512 x 384 screen on the field.  ``user`` and ``target`` are where the two Pokémon
   // stand (their centres); ``screen(x, y)`` where a point of that screen lies (a cel focused on the screen
   // alone).  ``at(x, y, focus)`` is where a cel of the clip stands; ``mirror``: the user is to the right
-  // of the target, so what goes from one to the other goes the other way (Essentials mirrors the cels of
-  // such a clip).  With ``home`` one Pokémon is both the user and the target (a common animation, a move
-  // made on the user itself) every cel keeps its distance from the slot it was made for: a Pokémon's cel from
+  // of the target, so the pictures between the two go the other way (Essentials mirrors those of such a
+  // clip).  With ``home`` one Pokémon is both the user and the target (a common animation, a move made on
+  // the user itself) every cel keeps its distance from the slot it was made for: a Pokémon's cel from
   // its own slot (``pattern`` -1 the user's, -2 the target's), a picture focused on the target from the
   // target's and any other from the user's (what was made for "the two of them" lies by the user too: a glow
-  // drawn on it is shown there, not a screen away).
+  // drawn on it is shown there, not a screen away).  The distance is the clip's own, shown at the field's
+  // size (``screen`` says the ratio, pending issue 129: the offsets used to keep the clip's pixels whatever
+  // the field's size, and scattered past the Pokémon on a phone).  Without ``home`` the clip's line is laid
+  // from the user's slot to the target's, reversed when the target stands to the user's left (``mirror``).
+  // The two Pokémon the clip poses ride the line; a picture focused on one Pokémon alone (focus 1 and 2)
+  // keeps its distance from that Pokémon's own place at the field's size, never flipped -- Essentials lays
+  // those out by the slot they were made for, and a flame drawn under the target stays under it however the
+  // line runs (pending issue 128: fitting the line to a reversed pair of places turned those offsets upside
+  // down); the pictures between the two (focus 3) ride the line, as before.
   function mapper(user, target, home, screen) {
     screen = screen || function (x, y) { return [x, y]; };
+    var zero = screen(0, 0);
+    function spread(x, y) {                    // the clip offset (x, y) at the field's size
+      return [screen(x, y)[0] - zero[0], screen(x, y)[1] - zero[1]];
+    }
     if (home) {
       return {mirror: false, screen: screen, at: function (x, y, focus, pattern) {
-        var from = pattern < 0 ? (pattern === -1 ? USER : TARGET) : (focus === 1 ? TARGET : USER);
         if (focus === 4) return screen(x, y);
-        return [x + user[0] - from[0], y + user[1] - from[1]];
+        var from = pattern < 0 ? (pattern === -1 ? USER : TARGET) : (focus === 1 ? TARGET : USER);
+        var off = spread(x - from[0], y - from[1]);
+        return [user[0] + off[0], user[1] + off[1]];
       }};
     }
     // one above the other rather than side by side (a phone): the line keeps some length, or the screen
@@ -336,10 +349,16 @@
     var sy = (yc ? (dy < 0 ? -32 : 32) : dy) / (TARGET[1] - USER[1]);
     return {mirror: sx < 0, screen: screen, at: function (x, y, focus, pattern) {
       if (focus === 4) return screen(x, y);
+      if (pattern == null && (focus === 1 || focus === 2)) {   // a picture made for one Pokémon's place: by
+        var slot = focus === 1 ? TARGET : USER;                // that place, at the field's size, whichever
+        var place = focus === 1 ? target : user;               // way the line runs
+        var off = spread(x - slot[0], y - slot[1]);
+        return [place[0] + off[0], place[1] + off[1]];
+      }
       var px = user[0] + (x - USER[0]) * sx, py = user[1] + (y - USER[1]) * sy;
       if (pattern === -2) {
-        if (xc) px = x + target[0] - TARGET[0];
-        if (yc) py = y + target[1] - TARGET[1];
+        if (xc) px = target[0] + spread(x - TARGET[0], 0)[0];
+        if (yc) py = target[1] + spread(0, y - TARGET[1])[1];
       }
       return [px, py];
     }};
@@ -1346,7 +1365,10 @@
     zoomX = effectScale(this.w) * cel[ZOOMX] / 100;
     zoomY = effectScale(this.w) * cel[ZOOMY] / 100;
     push(items, layer(cel[PRIORITY], cel[FOCUS], sides[run.map.user], sides[run.map.target]), function (ctx) {
-      drawPicture(ctx, picture, pt[0], pt[1], zoomX, zoomY, cel[ANGLE], !!cel[MIRROR] !== run.map.mirror, cel[OPACITY] / 255 * (run.faint || 1), cel[BLEND], false,
+      // only the pictures between the two Pokémon follow the line the other way (issue 128): one made
+      // for a Pokémon's place was drawn to be seen as it is, whichever way the line runs
+      drawPicture(ctx, picture, pt[0], pt[1], zoomX, zoomY, cel[ANGLE],
+                  !!cel[MIRROR] !== (run.map.mirror && cel[FOCUS] === 3), cel[OPACITY] / 255 * (run.faint || 1), cel[BLEND], false,
                   cell.left - CELL / 2, cell.top - CELL / 2);
     });
   };

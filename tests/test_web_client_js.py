@@ -4808,17 +4808,18 @@ out.push([FX.actors({clip: {id: 'oppmove:leafblade'}, user: 'foe', target: 'my'}
           FX.actors({clip: {id: 'common:statup'}, user: 'my', target: null}),
           FX.actors({clip: {id: 'oppmove:slackoff'}, user: 'foe', target: 'foe'})]);
 process.stdout.write(JSON.stringify(out));""")
-        # the user's and the target's own places, and each on its own line between them (axis by axis, as
-        # Essentials' transformPoint does it)
-        self.assertEqual(got[0], [False, [210, 265], [421, 144], [210, 144], [421, 265], [315.5, 204.5]])
-        # the other way round: what goes to the right goes to the left, and the cels are mirrored
-        self.assertEqual(got[1], [True, [421, 144], [210, 265], [338.578125, 144]])
+        # the user's and the target's own places; a picture focused on one of them keeps its distance from
+        # that one's place (its own slot's offsets, at the screen's ratio -- the identity here)
+        self.assertEqual(got[0], [False, [210, 265], [421, 144], [210, 137], [421, 272], [315.5, 204.5]])
+        # the other way round: the line runs backwards and the pictures between the two are mirrored, but a
+        # picture focused on one Pokémon stays by that Pokémon, as it was drawn (pending issue 128)
+        self.assertEqual(got[1], [True, [421, 144], [210, 265], [521, 144]])
         # one Pokémon is both: a Pokémon's cel keeps its distance from its own slot (whatever it was made for), a
         # picture focused on the target from the target's slot, any other from the user's (a glow drawn on the user
         # for "the two of them" lies on it, not a screen away)
         self.assertEqual(got[2], [False, [200, 200], [200, 200], [456, 122], [0, 0], [210, 193], [200, 200], [200, 72]])
-        # one above the other (a phone): the line keeps some length, or the screen of the clip would fold up
-        self.assertEqual(got[3], [False, [200, 200], [264, 100]])
+        # one above the other (a phone): a picture focused on a Pokémon stands by that Pokémon
+        self.assertEqual(got[3], [False, [200, 200], [200, 100]])
         self.assertEqual(got[4], [[640, 384], [0, 0]])                     # focused on the screen alone
         self.assertEqual(got[5], [False, [300, 250], [556, 172], [300, 250]])
         self.assertEqual(got[6], [1.62, 0.9 * 206 / 145, 0.9 * 104 / 94, 1.62])  # 1.62 times, or as the zone has room
@@ -4979,7 +4980,9 @@ process.stdout.write(JSON.stringify([play('oppmove:leafblade', 'foe', 'my'), pla
         # centred and whether it is mirrored -- the other side's Pokémon, the player's, the leaf
         as_made = [['theirs', 384, 96, False], ['mine', 128, 224, False], ['leaf', 300, 150, False], ['theirs', 'mine']]
         self.assertEqual(got[0], as_made)                  # the other side uses it: the OppMove clip, as it was made
-        self.assertEqual(got[1], [['theirs', 384, 96, False], ['mine', 128, 224, False], ['leaf', 212, 170, True], ['theirs', 'mine']])
+        # the Move clip the other way round: the leaf keeps its distance from the player's Pokémon, as it was
+        # drawn -- the line runs backwards, and it is a picture between the two no more (pending issue 128)
+        self.assertEqual(got[1], [['theirs', 384, 96, False], ['mine', 128, 224, False], ['leaf', 44, 278, False], ['theirs', 'mine']])
         self.assertEqual(got[2], as_made)                  # the player uses it: the Move clip
 
     def test_a_clip_played_on_one_pokemon_shows_it_once_as_its_last_cel_says(self):

@@ -1565,9 +1565,10 @@
       }
       // PokemonDetail.present: show the set beside its card, to the right of it, else to its
       // left, else over what is above it; moved so that all of it stays between the header and
-      // the footer.  Where the dialog is too narrow for that (a phone), it lies over the cards
-      // as a sheet: then it is shown only when asked for by a tap (`may_cover`).  Returns
-      // whether it was shown.
+      // the footer.  One shown by a hover covers no card at all: over the row of them it goes
+      // below the row and scrolls within what is left (pending issue 97).  Where the dialog is
+      // too narrow for that (a phone), it lies over the cards as a sheet: then it is shown only
+      // when asked for by a tap (`may_cover`).  Returns whether it was shown.
       function present_detail(card, may_cover) {
         var box = root_box.getBoundingClientRect();      // the set lies in the dialog's root: its coordinates
         var area = card.getBoundingClientRect();
@@ -1601,6 +1602,21 @@
         if (x < 8) {                                    // over what is above the cards
           x = Math.min(Math.max(area.left - box.left, 8), Math.max(box.width - 8 - size_w, 8));
           y = area.top - box.top - 8 - size_h;
+        }
+        if (!may_cover) {                               // a hover popover covers no card at all
+          var grid = cards_grid.getBoundingClientRect();
+          if (x + size_w > grid.left - box.left && x < grid.right - box.left &&
+              y + size_h > grid.top - box.top && y < grid.bottom - box.top) {
+            // it would lie over the row of cards: it goes below the row instead, and scrolls
+            // within what is left (pending issue 97: covered cards were not to be clicked)
+            var under = grid.bottom - box.top + 8;
+            if (bottom - under >= 60) {
+              detail.style.maxHeight = (bottom - under) + 'px';
+              size_h = detail.offsetHeight;
+              x = Math.min(Math.max(area.left - box.left, 8), Math.max(box.width - 8 - size_w, 8));
+              y = under;
+            }
+          }
         }
         y = Math.min(Math.max(y, top), Math.max(bottom - size_h, top));
         detail.style.left = Math.round(x) + 'px';

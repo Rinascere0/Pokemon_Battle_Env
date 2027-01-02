@@ -48,13 +48,15 @@ def _sprite_files():
 
 def sprite_path(name):
     """Where the sprite of ``name`` is, or ``None``; a form without a sprite of its own
-    (Gastrodon-East) gets the one of its species."""
+    (Gastrodon-East) gets the one of its species -- one hyphen segment less at a time down
+    to the species (Necrozma-Dawn-Wings: Necrozma-Dawn, then Necrozma)."""
     fname = _sprite_file(name)
-    if fname not in _sprite_files():
-        fname = _sprite_file(str(name).rsplit('-', 1)[0])
-        if fname not in _sprite_files():
-            return None
-    return os.path.join(SPRITE_DIR, fname)
+    files = _sprite_files()
+    stem = str(name)
+    while fname not in files and '-' in stem:
+        stem = stem.rsplit('-', 1)[0]
+        fname = _sprite_file(stem)
+    return os.path.join(SPRITE_DIR, fname) if fname in files else None
 
 
 def sprite(name):
@@ -113,7 +115,8 @@ def _icon_bytes(key):
 def mini_icon(name, mega=False):
     """The small icon of ``name`` as the assets have it (the mega icon with ``mega``), or
     ``None``.  Slightly larger than its own pixels it is not scaled smoothly: it is pixel art."""
-    key = icon_key(name) + ('mega' if mega else '')
+    stem = str(name)
+    key = icon_key(stem) + ('mega' if mega else '')
     pixmap = _cache.get(('icon', key))
     if pixmap is None:
         def _load(k):
@@ -121,10 +124,12 @@ def mini_icon(name, mega=False):
             loaded = QPixmap()
             return loaded if data is not None and loaded.loadFromData(data) else None
         pixmap = _load(key)
-        if pixmap is None and '-' in str(name):
-            # a form: its species' icon; an entry that is not a picture (icon.zip holds a
-            # few 404 pages) counts as missing too (pending issues 98 and 100)
-            key = icon_key(str(name).rsplit('-', 1)[0]) + ('mega' if mega else '')
+        while pixmap is None and '-' in stem:
+            # a form: its species' icon, one hyphen segment less at a time; an entry that is not
+            # a picture (the assets once kept 404 pages in the zip) counts as missing too
+            # (pending issues 98 and 100)
+            stem = stem.rsplit('-', 1)[0]
+            key = icon_key(stem) + ('mega' if mega else '')
             pixmap = _load(key)
         if pixmap is None:
             pixmap = False                              # remembered as missing

@@ -85,12 +85,33 @@ icon_path = path + 'icon/'
 _BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
 
 
+_not_gif = set()              # sprite files that hold no GIF (an old checkout kept 404 pages), known
+
+
+def _is_gif(file_name):
+    """Whether ``file_name`` holds a GIF: the assets once kept 404 pages where Showdown had no
+    art (pending issues 18 and 98), and a file that is no GIF counts as missing -- the species'
+    sprite is shown instead of a blank."""
+    if file_name in _not_gif:
+        return False
+    try:
+        with open(file_name, 'rb') as f:
+            head = f.read(6)
+    except OSError:
+        return False
+    if head not in (b'GIF87a', b'GIF89a'):
+        _not_gif.add(file_name)
+        return False
+    return True
+
+
 def _mini_sprite(name, picture):
-    """The sprite file a thumbnail row shows: the form's own, else its species'
-    (pending issue 142).  The foe's entries carry no name (the view model has none):
+    """The sprite file a thumbnail row shows: the form's own, else its species' -- one hyphen
+    segment less at a time down to the species (pending issue 142; Necrozma-Dawn-Wings:
+    Necrozma-Dawn, then Necrozma).  The foe's entries carry no name (the view model has none):
     their picture already is the file's name, and it round-trips the same rule."""
     base = (name if name is not None else picture[:-4]).replace(' ', '-').lower()
-    if '-' in base and not os.path.isfile(pkm_path + base + '.gif'):
+    while not _is_gif(pkm_path + base + '.gif') and '-' in base:
         base = base.rsplit('-', 1)[0]
     return pkm_path + base + '.gif'
 
@@ -789,14 +810,16 @@ class Client_UI(QWidget):
 
     def _sprite_file(self, name, back):
         """The sprite file of ``name`` under ``pkm_path``: a form without a sprite of its own
-        (Gastrodon-East) gets that of its species (pending issue 142), as the setup dialog's
-        preview resolves it (``team_art.sprite_path``)."""
-        mv_name = name.replace(' ', '-').lower() + '.gif'
-        file_name = pkm_path + ('back/' if back else '') + mv_name
-        if not os.path.isfile(file_name) and '-' in name:
-            mv_name = name.rsplit('-', 1)[0].replace(' ', '-').lower() + '.gif'
+        (Gastrodon-East) gets that of its species -- one hyphen segment less at a time down to
+        the species (pending issue 142; Necrozma-Dawn-Wings: Necrozma-Dawn, then Necrozma),
+        as the setup dialog's preview resolves it (``team_art.sprite_path``)."""
+        stem = name.replace(' ', '-').lower()
+        while True:
+            mv_name = stem + '.gif'
             file_name = pkm_path + ('back/' if back else '') + mv_name
-        return mv_name, file_name
+            if _is_gif(file_name) or '-' not in stem:
+                return mv_name, file_name
+            stem = stem.rsplit('-', 1)[0]
 
     def change_movie(self, back, name):
         mv_name, file_name = self._sprite_file(name, back)
