@@ -8,6 +8,15 @@
 
 ## 2027-01-02
 
+### #213 — Test stability fixes and preset tier ruling (pending issues 90, 120, 130, 172)
+
+- **双大厅联机用例按回合作答（原第 120 条）**：`tests/test_ui_lobby.py` 的 `OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up` 原先按累计问答次数停在 `min(answered) >= 6`，随机队伍在头五回合倒下触发补位时可能产出 `[7, 5]`/`[5, 7]` 或单方停摆。改为记录双方已答到的最高回合 `rounds`，跳过 `round > 5` 的请求并在双方均答完第 5 回合（`min(rounds) >= 5`）后停止，同时校验 `min(rounds) >= 5` 与 `min(answered) >= 6`。
+- **引擎崩溃计数改按对象弱引用（原第 130 条）**：`tests/test_equivalence.py` 的 `EngineChanged.test_an_engine_crash_is_told_apart_and_plays_the_same_again` 改用 `weakref.WeakKeyDictionary()` 按 `env` 对象计数，不再按 `id(env)` 地址计数，杜绝前一局 `Env` 回收后地址复用继承旧计数导致漏崩。新增 `test_crash_counter_tracks_env_object_not_address` 回归测试。
+- **四处登录对话框定时器槽不再直接断言（原第 172 条）**：`tests/test_ui_lobby.py` 的 `OnlineTests.login_as`、`OnlineTests.cancelled`、`OnTheServerTests.go_online` 与 `tests/test_web_client_js.py` 的 `LobbyTests.login` 均改为在槽内只记录所见模态控件（`isinstance(..., LoginDialog)` / `is not None` 才操作），把断言移到调用返回后的测试体并附带 `seen`、`launch_state`、`start_enabled`、`chips` 诊断信息，避免 PyQt5 槽内未捕获异常触发 `qFatal`（退出码 134）中止整套测试。新增 `test_login_helpers_do_not_assert_inside_qt_timer_slot` 回归测试。
+- **预置队伍分级口径确认（原第 90 条，维持现状）**：按用户 2027-01-02 决定，预置队伍分级维持按队伍集编号段划分（`PRESET_TIERS`），不按 Showdown 禁用表重分或改队；从待修清单关闭第 90 条并同步更新 `CLAUDE.md` 说明。
+- **验收：** `tests.test_equivalence.EngineChanged`（含新回归）、`tests.test_ui_lobby`（连跑多遍验证稳定）、`tests.test_web_client_js.LobbyTests`、`tools/check_docs.py` 全绿。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 90、120、130、172 条，并同步清理总览表中 31 条正文已关闭的历史残留行使总览表与正文一一对应；同步更新 `CLAUDE.md`。
+
 ### #211 — Legacy AI weighs accuracy below half HP and gates OHKO moves (pending issues 116, 117)
 
 - **未过半看期望，过半或秒杀只看伤害（原第 116 条）**：`ai/legacy/tool.py` 新增共享的 `hit_chance`（问 `engine/queries.py` 的 `accuracy`，含天气、特性、道具与能力等级，必中招答 `1.0`）与 `rate_move`，Alpha（`find_best_move`）与 Beta（`find_threaten_move`）共用。命中伤害低于目标当前 HP 的一半时按期望 `dmg * acc` 计分；达到一半（过半 / 2HKO）或满血（秒杀）产生质变时，直接按原始伤害计分、不乘命中率。`calc_dmg` 保持纯命中伤害口径，不改动既有类型相性测试；顺带补齐 `tool.py:gen_stats` 中性格项的 `.lower()`（此前遇 `Calm`/`Careful` 等带 `SpD` 的性格会 `KeyError`）。

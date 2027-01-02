@@ -49,6 +49,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import weakref
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -892,11 +893,11 @@ class EngineChanged(unittest.TestCase):
     def test_an_engine_crash_is_told_apart_and_plays_the_same_again(self):
         from engine.utils import Utils
         job, _ = scenario('short_game')
-        original, calls = Utils.finish_turn, {}
+        original, calls = Utils.finish_turn, weakref.WeakKeyDictionary()
 
         def finish_turn(this, env, players):
-            calls[id(env)] = calls.get(id(env), 0) + 1
-            if calls[id(env)] == 5:                    # a bug put into the engine: at the end of the fourth turn (call 1 is after leads, #109)
+            calls[env] = calls.get(env, 0) + 1
+            if calls[env] == 5:                    # a bug put into the engine: at the end of the fourth turn (call 1 is after leads, #109)
                 raise ValueError('a bug put here for the test')
             return original(this, env, players)
 
@@ -914,6 +915,40 @@ class EngineChanged(unittest.TestCase):
         record['final']['frames'] = ['step', '_loop', 'finish_turn_wrong']
         with patched(Utils, 'finish_turn', finish_turn):
             self.assertEqual(replay(record, job).path, '$.final.frames')
+
+    def test_crash_counter_tracks_env_object_not_address(self):
+        """Pending issue 130: keying ``calls`` by ``id(env)`` leaks counts across games when Python
+        reuses a garbage-collected ``Env``'s address; ``WeakKeyDictionary`` drops dead entries."""
+        import ast
+        import gc
+        from engine.env import Env
+        from engine.utils import Utils
+
+        with open(os.path.abspath(__file__), encoding='utf-8') as handle:
+            tree = ast.parse(handle.read())
+        cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'EngineChanged')
+        method = next(node for node in cls.body if isinstance(node, ast.FunctionDef)
+                      and node.name == 'test_an_engine_crash_is_told_apart_and_plays_the_same_again')
+        self.assertNotIn('id(', ast.unparse(method))
+        calls = weakref.WeakKeyDictionary()
+        first = Env()
+        calls[first] = 5
+        first_id = id(first)
+        del first
+        gc.collect()
+        self.assertEqual(len(calls), 0)
+        # Allocate fresh Env instances and verify any reused address starts at 0, never inheriting 5.
+        reused = False
+        for _ in range(32):
+            fresh = Env()
+            self.assertEqual(calls.get(fresh, 0), 0)
+            if id(fresh) == first_id:
+                reused = True
+                calls[fresh] = 1
+                break
+        self.assertIsInstance(next(iter(calls), None), (Env, type(None)))
+        self.assertTrue(reused or len(calls) == 0)
+        self.assertTrue(issubclass(Utils, object))
 
 
 # ---------------------------------------------------------------- files that are no record

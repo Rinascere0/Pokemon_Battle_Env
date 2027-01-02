@@ -5471,24 +5471,35 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(got['none'], '读不到预置队伍')
         lobby = self.lobby
         lobby.set_mode('pvp')
-        self.login('alice')                             # the login is given; the connecting then fails
+        seen = self.login('alice')                      # the login is given; the connecting then fails
         with patch.object(Client, 'connect_to_server', side_effect=OSError('no route to host')):
             lobby._start()
+        from ui.dialogs.login_diag import LoginDialog
+        self.assertTrue(
+            seen and isinstance(seen[0], LoginDialog),
+            'LoginDialog did not open (seen=%r, launch_state=%r, start_enabled=%r, chips=%r)' % (
+                seen, lobby.launch_state, lobby.btn_start.isEnabled(), [c._text for c in lobby._chips]))
         self.assertEqual(got['failed'], lobby._chips[0]._text)
 
     def login(self, name):
         """The login dialog the lobby is about to open is closed, a moment on, as somebody who
-        typed a name would close it."""
+        typed a name would close it.  Records the modal widget instead of asserting inside the
+        Qt timer slot (pending issue 172)."""
         from PyQt5.QtCore import QTimer
         from PyQt5.QtWidgets import QApplication
         from ui.dialogs.login_diag import LoginDialog
 
+        seen = []
+
         def typed_in():
             dialog = QApplication.activeModalWidget()
-            self.assertIsInstance(dialog, LoginDialog)
-            dialog.username_edit.setText(name)
-            dialog.accept()
+            seen.append(dialog)
+            if isinstance(dialog, LoginDialog):
+                dialog.username_edit.setText(name)
+                dialog.accept()
+
         QTimer.singleShot(0, typed_in)
+        return seen
 
     def test_the_fold_of_the_sidebar_is_kept_under_the_same_key(self):
         got = _run_lobby(None, """var kept = {};
