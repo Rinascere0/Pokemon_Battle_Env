@@ -35,8 +35,6 @@
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
-| 116 | 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价 | AI | 472 套（按 500 套数，带命中率不到 100 % 的攻击招式的） |
-| 117 | 旧 AI 把一击必杀的招按对方整条 HP 评分，不看它只有三成命中 | AI | 无（按 500 套数） |
 | 118 | 对战窗口在一方输了、对局还没发 End 的时候就放开 Replay 和 Rematch：开着动画时最后一个节拍还在放就能点 | 工程 | — |
 | 120 | `tests/test_ui_lobby.py` 的"两个大厅在服务器上相遇"那条用例偶发失败：`[7, 5] != [6, 6]` | 工程 | — |
 | 121 | 全量测试跑完之后进程偶尔不自己退出（三遍里见到一遍） | 工程 | — |
@@ -91,45 +89,6 @@
 #### 特性与道具
 
 ## 三、AI
-
-### 116. 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价
-
-- 症状：`AlphaPlayer`、`BetaPlayer` 给一招打分只看伤害，不乘命中率。把 Thunderbolt 的 `accuracy` 改成 30，评分一个数都不变。
-- 位置：`ai/legacy/tool.py`、`ai/legacy/tool2.py` 的 `calc_dmg`：答案是 `queries.damage` 的 `fixed`，或者 `before * stab * type_buff * other`，没有命中这一项；策略（`find_best_action`、`find_best_switch`）里也没有读 `accuracy`。
-- 规则：—（AI 的强弱，不是引擎的规则）。
-- 影响：`AI_LEVEL` 是 `alpha`、`beta` 的对局和基准里，Stone Edge、Fire Blast、Thunder、Focus Blast、Hydro Pump 这类招和同威力的必中招一样受青睐；一击必杀的招也一样（第 117 条）。500 套预置队伍里 472 套带着命中率不到 100 % 的攻击招式（Stone Edge 193 套、Precipice Blades 178 套、Draco Meteor 93 套）。
-- 连带：第 117 条。
-- 建议：评分乘上 `queries.accuracy`（它算了命中率的能力等级、天气、道具和特性，必中的招答 None）。这是策略的改动，两个 AI 的决策都会变，要单独声明差异、单独比对。
-- 验证：仓库根目录下贴进 `python -c` 的几行（`tests.test_old_ai_queries.py` 的种子对局里第一个出招点，Kartana 对 Heatran），打出两个相同的数。2026-12-04 在 PR #58 的树上打出 `48.94516129032258 48.94516129032258`：
-
-  ```python
-  import tests.test_old_ai_queries as Q
-  from data.moves import Moves
-  from lib import tool
-  s = next(e['state'] for e in Q.states() if e['kind'] == 'action')
-  m, f = s['my_team']['pkms'][s['my_team']['pivot']], s['foe_team']['pkms'][s['foe_team']['pivot']]
-  print(tool.calc_dmg(m, f, Moves['thunderbolt'], s['env']), tool.calc_dmg(m, f, dict(Moves['thunderbolt'], accuracy=30), s['env']))
-  ```
-
-- 级别：P2。
-- 来源：历史遗留。2026-12-04 做阶段 3 的"旧 AI 的评分改问引擎的查询"（PR #58）时确认：方案里的"命中"指够不够得着，要不要称量命中率留给用户定。
-
-### 117. 旧 AI 把一击必杀的招按对方整条 HP 评分，不看它只有三成命中
-
-- 症状：Fissure、Horn Drill、Guillotine、Sheer Cold 这四招，`AlphaPlayer`、`BetaPlayer` 的评分是对方估计的整条 HP；只要够得着，就和打出同样伤害的必中招一个价，抽签时照样被抽中。
-- 位置：`engine/queries.py` 的 `fixed_damage`（`'ohko' in move` 时答 `target.HP`，这是引擎的规则，没有错）；`ai/legacy/tool.py`、`ai/legacy/tool2.py` 的 `calc_dmg` 直接取 `queries.damage` 的 `fixed`。
-- 规则：一击必杀的招命中率是 30 %（数据里就是 30）；对等级比自己高的目标无效；Sheer Cold 对冰属性无效。后两条引擎里没有见到分支（`grep -n ohko` 只有两处：上面那个函数和 `main/utils.py` 里 Anticipation 的一处）——读代码所见，没有跑过，没有核实，记在这里。
-- 影响：只影响带这四招的队伍。500 套预置队伍里一套都没有；自定义队伍里有，`AI_LEVEL` 是 `alpha`、`beta` 的对局就会看到。2026-12-04 之前这四招按威力 0 的公式评，只有个位数（同一个局面是 8.0），从来选不中；现在会了。这是 PR #58 事先声明的差异（`tests/test_old_ai_queries.py` 的 `DECLARED`，`fixed`）。
-- 连带：第 116 条。评分乘上命中率，这一条跟着好。
-- 建议：随第 116 条一起改；或者只对一击必杀的招按期望算（三成的整条 HP）。
-- 验证：同第 116 条的几行，最后一句换成下面这句，打出"对方的整条估计 HP、同一个数、够得着"。2026-12-04 在 PR #58 的树上打出 `323.0 323 True`（改动前的树上同一个局面打出 `8.0 323`）：
-
-  ```python
-  print(tool.calc_dmg(m, f, Moves['fissure'], s['env']), tool.gen_stats(f)['hp'], tool.check_useful(m, f, Moves['fissure'], s['env']))
-  ```
-
-- 级别：P2。
-- 来源：PR #58（阶段 3，旧 AI 的评分改问引擎的查询）引入，事先声明的差异；第 116 条是它显现出来的原因。
 
 ### 123. 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍
 

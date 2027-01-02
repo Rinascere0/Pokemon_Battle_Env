@@ -39,19 +39,19 @@
    "what": "a known failure: BetaPlayer divides by zero when asked for a switch inside the turn"
   },
   "both_in_turn": {
-   "note": "reselected seed after R7 #103 random phaze shifted seed 66 trajectory",
+   "note": "reselected seed after #116/#117 legacy AI accuracy/OHKO scoring shifted seed 179 trajectory",
    "outcome": "decided",
-   "points": 108,
+   "points": 126,
    "presets": [
     352,
     385
    ],
-   "rounds": 55,
+   "rounds": 56,
    "seats": [
     "RandomPlayer",
     "AlphaPlayer"
    ],
-   "seed": 179,
+   "seed": 59,
    "shows": [
     "both_in_turn",
     "in_turn",

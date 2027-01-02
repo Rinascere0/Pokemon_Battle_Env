@@ -20,6 +20,7 @@ from engine import views
 from data.keys import dex_key, move_to_key, pkm_to_key
 from engine.legality import allowed_move
 
+from ai.legacy.tool import _estimated_hp, _views_for_rating, hit_chance, rate_move
 from ai.smart_ai.knowledge import dex_ability, generic_stab, guess_spread
 from data.stats import Nature
 from engine.ids import ActionType, Status, SwitchType
@@ -112,28 +113,35 @@ def find_threaten_move(user, target, env, mask=None):
     max_threat = {'move': None, 'dmg': 0.0}    # shaped even when nothing threatens: the readers
     if not target.get('alive', True):          # index 'dmg' either way, and a fainted target is
         return threaten_moves, max_threat      # no matchup at all (pending 76: it divided by hp 0)
+    usable = []
     for move_name in user['moves']:
         if mask is not None:
             move_id = move_name['move_id']
             if not mask[move_id]:
                 continue
         if type(user['moves']) is dict:
-            weight = user['moves'][move_name]
+            name = move_name
         else:
-            weight = 1
-            move_name = move_name['name']
-        move_key = move_to_key(move_name)
+            name = move_name['name']
+        move_key = move_to_key(name)
         move = Moves.get(move_key)
         if move is None:
             continue                       # a statistics placeholder (Ditto's set says 'Nothing')
         if check_useful(user, target, move, env):
             dmg = calc_dmg(user, target, move, env)
-            perc = dmg / (target['hp'] or 1)       # alive: hp_perc rounds 1/304 to 0.0, so at least 1
-            if perc >= 1 / 2:
-                threaten_moves[move_key] = perc
-            if not max_threat or max_threat['dmg'] < perc:
-                max_threat['move'] = move
-                max_threat['dmg'] = perc
+            usable.append((move_key, move, dmg))
+    scored = [(move_key, move, dmg, hit_chance(user, target, move, env)) for move_key, move, dmg in usable]
+    _, foe_view, _ = _views_for_rating(user, target, env)
+    hp = _estimated_hp(target, foe_view) or 1.0   # alive: hp_perc rounds 1/304 to 0.0, so at least 1
+    for idx, (move_key, move, dmg, _acc) in enumerate(scored):
+        others = [(m, d, a) for j, (_, m, d, a) in enumerate(scored) if j != idx]
+        rated = rate_move(user, target, move, env, dmg, other_moves=others)
+        perc = rated / hp
+        if perc >= 1 / 2:
+            threaten_moves[move_key] = perc
+        if max_threat['dmg'] < perc:
+            max_threat['move'] = move
+            max_threat['dmg'] = perc
 
     return threaten_moves, max_threat
 
