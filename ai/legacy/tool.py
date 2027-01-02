@@ -4,9 +4,13 @@ target -- it asks the engine (``engine/queries.py``), over views built from the 
 Until stage 3 of the architecture refactor it kept a copy of the damage formula here; ``tests/old_ai_scoring.py``
 keeps it as it was, and ``tests/test_old_ai_queries.py`` holds the two against each other.
 
-What Alpha rates a move by is its policy and did not change: the formula without the critical hit and the roll,
-no account of the chance to hit, the stats of the other side estimated at IV 31 and EV 0, no item of the other
-side.  Asking uses nothing up, changes nothing and draws nothing.
+Alpha and Beta share ``rate_move`` for move selection (pending issues 116, 117):
+when on-hit damage creates a qualitative change (at least half of the target's HP --
+2HKO or OHKO), the move is rated by raw damage; otherwise by expected damage
+(``dmg * acc`` via ``queries.accuracy``).  OHKO moves are suppressed when another
+usable non-OHKO move already gives a sure plan (100%-accurate >= 50% / KO, or a
+reliable KO at >= 80% accuracy), and otherwise rated by their expected value.
+Asking uses nothing up, changes nothing and draws nothing.
 """
 import random
 
@@ -56,20 +60,101 @@ def check_utvs(user, target, env, mask):
                 return move_info
 
 
+QUALITATIVE_FRAC = 0.5      # >= half HP (2HKO / OHKO): raw damage matters, not accuracy
+RELIABLE_KO_ACC = 0.8       # a reliable non-OHKO KO suppresses gambling on a 30% OHKO
+
+
+def _views_for_rating(user, target, env):
+    """Views of ``user`` and ``target`` with Acc/Eva/HP populated (Alpha leaves foe ``raw`` unset
+    until asked)."""
+    raw = (lambda: gen_stats(target)) if ('raw' not in target and 'maxhp' not in target) else None
+    return views.ask(user, target, env, raw)
+
+
+def _estimated_hp(target, foe_view=None):
+    """Estimated current HP of ``target`` for qualitative-threshold and OHKO checks."""
+    hp = target.get('hp')
+    if hp is not None and hp > 0:
+        return float(hp)
+    if foe_view is not None and foe_view.HP > 0:
+        return float(foe_view.HP)
+    hp_perc = target.get('hp_perc')
+    if hp_perc is not None and hp_perc > 0:
+        if target.get('maxhp'):
+            return float(target['maxhp']) * float(hp_perc)
+        if target.get('raw'):
+            return float(target['raw']['hp']) * float(hp_perc)
+        return float(gen_stats(target)['hp']) * float(hp_perc)
+    if foe_view is not None and foe_view.maxHP > 0:
+        return 1.0              # alive with hp_perc rounded to 0.0 (e.g. 1/304): at least 1 HP
+    return 0.0
+
+
+def hit_chance(user, target, move, env):
+    """Chance in [0, 1] that ``move`` hits ``target`` once not turned away (1.0 when it cannot miss)."""
+    if move.get('accuracy') is None:
+        return 1.0
+    mine, foe, field = _views_for_rating(user, target, env)
+    acc = queries.accuracy(mine, foe, move, field, False)
+    if acc is None:
+        return 1.0
+    return max(0.0, min(1.0, float(acc)))
+
+
+def rate_move(user, target, move, env, dmg, other_moves=()):
+    """Rate one usable move of ``user`` against ``target`` (pending issues 116, 117).
+
+    - Regular damaging moves: raw damage when on-hit damage crosses a qualitative threshold
+      (``>= 50%`` of target's current HP -- 2HKO or OHKO); expected damage (``dmg * acc``)
+      otherwise.
+    - OHKO moves: suppressed (rated ``0.0``) when another usable non-OHKO move already gives
+      a sure plan (100%-accurate ``>= 50%`` / KO, or reliable KO at ``>= 80%`` accuracy), and
+      otherwise rated by expected value (``acc * target_hp``).
+    """
+    if dmg <= 0:
+        return 0.0
+    acc = hit_chance(user, target, move, env)
+    if acc <= 0:
+        return 0.0
+    _, foe, _ = _views_for_rating(user, target, env)
+    target_hp = _estimated_hp(target, foe)
+    if 'ohko' in move:
+        for other_move, other_dmg, other_acc in other_moves:
+            if 'ohko' in other_move or other_dmg <= 0 or other_acc <= 0:
+                continue
+            if target_hp > 0:
+                if other_acc >= 1.0 and other_dmg >= QUALITATIVE_FRAC * target_hp:
+                    return 0.0              # a sure-hit KO or sure-hit 2HKO exists
+                if other_acc >= RELIABLE_KO_ACC and other_dmg >= target_hp:
+                    return 0.0              # a reliable KO exists: no need to gamble on 30% OHKO
+            elif other_acc >= 1.0:
+                return 0.0
+        return (acc * target_hp) if target_hp > 0 else (acc * dmg)
+    if target_hp > 0 and dmg >= QUALITATIVE_FRAC * target_hp:
+        return float(dmg)                   # qualitative change (>= 50% or KO): raw damage only
+    return float(dmg) * acc                 # no qualitative change: expected damage
+
+
 def find_best_move(user, target, env, mask=None):
     best_move = None
     max_dmg = -1
     if mask is None:
         mask = [1 for _ in range(4)]
+    usable = []
     for move_info in user['moves']:
         if mask[move_info['move_id']]:
             move_name = move_to_key(move_info['name'])
             move = Moves[move_name]
             if check_useful(user, target, move, env):
                 dmg = calc_dmg(user, target, move, env)
-                if dmg > max_dmg:
-                    best_move = move_info
-                    max_dmg = dmg
+                usable.append((move_info, move, dmg))
+    scored = [(move_info, move, dmg, hit_chance(user, target, move, env)) for move_info, move, dmg in usable]
+    for idx, (move_info, move, dmg, _acc) in enumerate(scored):
+        others = [(m, d, a) for j, (_, m, d, a) in enumerate(scored) if j != idx]
+        rated = rate_move(user, target, move, env, dmg, other_moves=others)
+        if rated > max_dmg:
+            best_move = move_info
+            max_dmg = rated
     return best_move, max_dmg
 
 
@@ -233,8 +318,11 @@ def gen_stats(user):
     stats = {'hp': int((sp['hp'] * 2 + ivs['hp'] + evs['hp'] / 4) * lv / 100 + 10 + lv)}
     for ID in ['atk', 'def', 'spa', 'spd', 'spe']:
         stats[ID] = int((sp[ID.lower()] * 2 + ivs[ID] + evs[ID] / 4) * lv / 100 + 5)
-    if 'nature' in user:
-        buf, deb = Nature[user['nature']]
+    boost = Nature.get(user.get('nature'))
+    if boost is not None:
+        buf, deb = boost
+        buf = buf.lower()
+        deb = deb.lower()
         stats[buf] = int(stats[buf] * 1.1)
         stats[deb] = int(stats[deb] * 0.9)
     return stats
