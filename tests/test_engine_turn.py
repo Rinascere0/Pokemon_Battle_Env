@@ -2082,9 +2082,10 @@ class EmergencyExitAsARequest(unittest.TestCase):
 
 class TheFramesOfANestedMove(unittest.TestCase):
     """U-turn is resolved while the foe still has Pursuit to play, and the U-turn user holds an Eject Button: the
-    foe's Pursuit is a move of its own and stops for a switch, and the U-turn stops for one after it.  No game
+    foe's Pursuit is a move of its own and stops for a switch, nested inside the U-turn's own frames.  No game
     reaches it (Pursuit has priority and is played first); the engine keeps the branch, and with it the engine's
-    place is a stack of frames, the outermost first."""
+    place is a stack of frames, the outermost first.  Once Eject Button switches the user out, U-turn no longer
+    switches its side a second time (pending issue 107)."""
 
     def _stopped(self):
         from data.moves import Moves
@@ -2112,10 +2113,11 @@ class TheFramesOfANestedMove(unittest.TestCase):
             utils.check_switch(flow.env, [player, flow.players[1 - player.pid]],
                                [{'type': ActionType.Switch, 'item': place}, None], check=False)
             switch = switch.go(utils)
-        self.assertEqual(met, [(0, [0, 0]), (0, [1, 0])])              # Eject Button, then U-turn itself
-        self.assertEqual([player.pivot for player in flow.players], [0, 0])   # the first place switched to was 1, the next 0
+        self.assertEqual(met, [(0, [0, 0])])                          # Eject Button switches once; U-turn does not switch again (#107)
+        self.assertEqual([player.pivot for player in flow.players], [1, 0])   # the replacement that came in stays on the field
         self.assertIsNone(me.item)
         self.assertEqual((me.ability, me.current_ability), ('Inner Focus', 'Inner Focus'))
+        self.assertEqual((foe.ability, foe.current_ability), ('Swift Swim', 'Swift Swim'))
 
     @quiet
     def test_declined_the_engine_goes_on_and_asks_for_the_next(self):
