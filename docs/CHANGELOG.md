@@ -12,7 +12,8 @@
 
 - **未过半看期望，过半或秒杀只看伤害（原第 116 条）**：`ai/legacy/tool.py` 新增共享的 `hit_chance`（问 `engine/queries.py` 的 `accuracy`，含天气、特性、道具与能力等级，必中招答 `1.0`）与 `rate_move`，Alpha（`find_best_move`）与 Beta（`find_threaten_move`）共用。命中伤害低于目标当前 HP 的一半时按期望 `dmg * acc` 计分；达到一半（过半 / 2HKO）或满血（秒杀）产生质变时，直接按原始伤害计分、不乘命中率。`calc_dmg` 保持纯命中伤害口径，不改动既有类型相性测试；顺带补齐 `tool.py:gen_stats` 中性格项的 `.lower()`（此前遇 `Calm`/`Careful` 等带 `SpD` 的性格会 `KeyError`）。
 - **一击必杀非必要或有可靠方案不放（原第 117 条）**：当同一出招方还有另一招可用非 OHKO 招式满足"必中（命中率 100%）且打掉至少一半 HP（含必中秒杀）"或"高命中（≥ 80%）直接秒杀"时，OHKO 招式评分为 `0`（不放）；仅在被墙或别无他招能打时才允许选用，且按期望（`acc * target_hp`，默认三成血量）计分，不再按整条 HP 虚高或误触发 Beta 的半血威胁档。结实等免疫照旧由 `check_useful` 拦截。
-- **验收：** `tests.test_old_ai.AccuracyAndOhkoPolicyTests` 7 条回归（改前 5/7 失败、改后全绿）；`tests.test_old_ai` 27 条、`tests.test_engine_moves`、`tests.test_views` 全绿；`lib` 分组门禁 182/182；Alpha 对 Beta 60 局烟测全部打完、0 异常。
+- **等价场景同步：** 因声明的旧 AI 评分改动使 `both_in_turn` 旧种子 179 轨迹偏移，在 `tests/equivalence_scenarios.json` 将该场景重选至种子 59（同预置 `[352, 385]`、同座位，126 点 / 56 回合，满足 `both_in_turn` 全部特征与断言）。
+- **验收：** `tests.test_old_ai.AccuracyAndOhkoPolicyTests` 7 条回归（改前 5/7 失败、改后全绿）；`tests.test_old_ai` 27 条、`tests.test_engine_moves`、`tests.test_views` 全绿；`lib` 分组门禁 182/182、`tools` 分组门禁（含 `test_equivalence` / `test_session` / `test_wire`）全绿；Alpha 对 Beta 60 局烟测全部打完、0 异常。
 - **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 116、117 条。
 
 ### #210 — BetaPlayer stops crashing in its own code (pending issue 76)
