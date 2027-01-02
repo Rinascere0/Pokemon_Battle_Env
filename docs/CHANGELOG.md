@@ -8,6 +8,17 @@
 
 ## 2027-01-02
 
+### #214 — Online tier matchmaking and waiting-room disconnect fix (pending issues 89, 163)
+
+- **分级顺序与线协议扩展（原第 89 条）**：`data/teams.py` 定义分级序 `TIER_ORDER = ('uu', 'ou', 'ubers')` 与 `TIER_RANK`（`uu < ou < ubers`）、`can_play_in_tier`、`allowed_match_tiers` 与中英文越级提示 `tier_mismatch_notice`；`ui/setup_choices.py` 与 `web/net.js` 的 `TeamChoice` 新增 `match_tier`、`effective_team_tier()`、`effective_match_tier()`、`with_match_tier()`、`parse_team_wire()`。同分级保持既有线格式不变（`PRESET|392`、`RANDOM|uu`、`TEXT|uu|<b64>`、`RANDOM`），仅在跨级挑战高分级时追加可选后缀 `|<match_tier>`（如 `PRESET|392|ou`、`RANDOM|uu|ubers`、`TEXT|uu|<b64>|ou`），高分级降级在严格模式与 `team_wire_problem` 一律拦截；`net/protocol.py` 的 `REASONS` 新增 `'tier'` 并支持 `refused(reason, user, detail)`。
+- **服务器按匹配分级排队与防降级（原第 89 条）**：`net/server.py` 将单一 `game_waiting` 改为按匹配分级分桶的 `waiting_games`（保留向后兼容的 `game_waiting` 属性），`verify_client` 与 `handle_rematch` 统一走 `_enqueue_client()`：低分级队伍可跨级进入更高分级队列（如 UU 队进入 OU 队列与 OU 对手配对），通过 `Game._fixed_match_tier` 保持该局 `match_tier` 不被低分级预置队伍拉低，并向跨级玩家下发一条 `notice` 提示推荐更低分级；高分级队伍降级登录直接回 `refused('tier', ...)` 关连接、不污染在线表与等待表，降级重赛回 `notice` 拒绝入队；不同分级并发排队互不串配。
+- **等待对手时断线清理（原第 163 条）**：`_enqueue_client()` 仅在 `len(game.players) == 2` 凑齐两人时移出 `waiting_games` 并开会话；`remove_player_timeout()` 在等待中的玩家断线后同步清理 `game_clients` 中的断线套接字，等待局变空时将其从 `waiting_games`、`games`、`game_clients` 移除，登录与重赛两条路径都不再导致后续两名玩家被拆进两局各自干等。
+- **桌面端与网页端双端同步（原第 89 条）**：
+  - 桌面端：`TeamSelectionDialog`（`online=True` 与大厅 PvP 模式）及 `LoginDialog`（传入 `team_tier`/`match_tier`）新增 `匹配分级` 下拉框，低于队伍分级的项禁用并标 `（不可低于队伍分级）`；跨级挑战时显示琥珀色提示推荐更低分级，切换队伍分级自动重置匹配分级避免静默越级；大厅侧栏快捷区（`ui/lobby.py` `QuickChip` 新增 `'warn'` 态）显示 `跨分级匹配 <目标> · 推荐 <本队>` 可点击警告芯片；对战窗口 Connect 与在线 Rematch 同步透传。
+  - 网页端：`web/setup.js`（`// __MORE__` 之上新增纯函数与 Python 逐项对账）、`web/setup.css`、`web/net.js`、`web/lobby.js`、`web/lobby.css`、`web/dialogs.js`、`web/dialogs.css`、`web/app.js`、`web/battle.js` 全量同步桌面交互与提示，并在真实无头 Chromium（1280×800 桌面与 390×844 手机竖屏）实测通过、0 报错、0 溢出。
+- **验收：** 新增 16 条回归（覆盖 `test_tiers`、`test_net_protocol`、`test_server`、`test_server_session` 真 TCP 服务器、`test_login_dialog`、`test_ui_setup`、`test_ui_lobby`、`test_web_server`、`test_web_client_js` Node/Python 对账），`lib`/`desktop`/`web`/`tools` 四组全绿，`tools/check_docs.py` 0 断链。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 89、163 条；同步更新 [`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md) 与 `CLAUDE.md`。
+
 ### #213 — Test stability fixes and preset tier ruling (pending issues 90, 120, 130, 172)
 
 - **双大厅联机用例按回合作答（原第 120 条）**：`tests/test_ui_lobby.py` 的 `OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up` 原先按累计问答次数停在 `min(answered) >= 6`，随机队伍在头五回合倒下触发补位时可能产出 `[7, 5]`/`[5, 7]` 或单方停摆。改为记录双方已答到的最高回合 `rounds`，跳过 `round > 5` 的请求并在双方均答完第 5 回合（`min(rounds) >= 5`）后停止，同时校验 `min(rounds) >= 5` 与 `min(answered) >= 6`。

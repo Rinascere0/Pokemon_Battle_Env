@@ -154,7 +154,7 @@ class _StubTeamDialog(object):
 
 
 class _StubLoginDialog(object):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, **kwargs):
         pass
 
     def exec_(self):
@@ -415,7 +415,7 @@ class BattleSetupFlowTests(unittest.TestCase):
             ui = _make_ui(online=True)
             _StubTeamDialog.asked = []
             ui.on_rematch_clicked()
-        self.assertEqual(_StubTeamDialog.asked, [{'choose_opponent': False}])
+        self.assertEqual(_StubTeamDialog.asked, [{'choose_opponent': False, 'online': True}])
         self.assertEqual(ui.client.pending_choice, TeamChoice(mode='random'))
         self.assertEqual(ui.client.rematch_requests, 1)
         self.assertEqual(ui.client.local_battles, [])

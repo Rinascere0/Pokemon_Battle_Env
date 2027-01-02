@@ -393,6 +393,87 @@ class TeamWireTests(unittest.TestCase):
             self.assertEqual(game.match_tier, tier, wires)
             self.assertEqual([tiers_of(player.pkms) for player in game.players], [[t] for t in played], wires)
 
+    def test_online_tier_hierarchy_and_play_up_wire_roundtrip(self):
+        """Pending issue 89: UU may play up into OU/Ubers (with a lower-tier recommendation notice);
+        OU may play up into Ubers but never down into UU; Ubers may not play down into OU or UU."""
+        from data.teams import (TIER_LABELS, TIER_ORDER, TIER_RANK,
+                                allowed_match_tiers, can_play_in_tier, tier_mismatch_notice)
+        from ui.setup_choices import parse_team_wire, tier_down_message, tier_mismatch_notice_zh
+
+        self.assertEqual(TIER_ORDER, ('uu', 'ou', 'ubers'))
+        self.assertEqual(TIER_RANK, {'uu': 0, 'ou': 1, 'ubers': 2})
+        self.assertEqual(allowed_match_tiers('uu'), ('uu', 'ou', 'ubers'))
+        self.assertEqual(allowed_match_tiers('ou'), ('ou', 'ubers'))
+        self.assertEqual(allowed_match_tiers('ubers'), ('ubers',))
+
+        for own in TIER_ORDER:
+            for target in TIER_ORDER:
+                allowed = TIER_RANK[own] <= TIER_RANK[target]
+                self.assertEqual(can_play_in_tier(own, target), allowed, (own, target))
+                notice_en = tier_mismatch_notice(own, target)
+                notice_zh = tier_mismatch_notice_zh(own, target)
+                if target == own or not allowed:
+                    self.assertEqual((notice_en, notice_zh), ('', ''), (own, target))
+                else:
+                    self.assertIn(TIER_LABELS[own], notice_en)
+                    self.assertIn(TIER_LABELS[target], notice_en)
+                    self.assertIn(TIER_LABELS[own], notice_zh)
+                    self.assertIn(TIER_LABELS[target], notice_zh)
+
+        # Same-tier wire format is unchanged; play-up appends |match_tier.
+        self.assertEqual(TeamChoice(mode='random', tier='uu').to_wire(), 'RANDOM|uu')
+        self.assertEqual(TeamChoice(mode='random', tier='uu', match_tier='ou').to_wire(), 'RANDOM|uu|ou')
+        self.assertEqual(TeamChoice(mode='random', match_tier='ou').to_wire(), 'RANDOM||ou')
+        self.assertEqual(TeamChoice(mode='preset', preset_id=3).to_wire(), 'PRESET|3')
+        self.assertEqual(TeamChoice(mode='preset', preset_id=3, match_tier='uu').to_wire(), 'PRESET|3')
+        self.assertEqual(TeamChoice(mode='preset', preset_id=392, match_tier='ou').to_wire(), 'PRESET|392|ou')
+        self.assertEqual(TeamChoice(mode='preset', preset_id=392, match_tier='uu').to_wire(), 'PRESET|392')
+        self.assertEqual(TeamChoice(mode='text', showdown_text='a team', tier='uu', match_tier='ubers').to_wire(),
+                         'TEXT|uu|YSB0ZWFt|ubers')
+        self.assertEqual(TeamChoice(mode='text', showdown_text='a team', match_tier='ou').to_wire(),
+                         'TEXT|YSB0ZWFt|ou')
+
+        # Strict parsing accepts play-up and rejects play-down; tolerant parsing ignores play-down.
+        for wire, own, target in (('PRESET|392|ou', 'uu', 'ou'),
+                                  ('RANDOM|uu|ubers', 'uu', 'ubers'),
+                                  ('RANDOM||ou', None, 'ou'),
+                                  ('TEXT|uu|YSB0ZWFt|ou', 'uu', 'ou')):
+            parsed = parse_team_wire(wire, strict=True)
+            self.assertIsNone(parsed['error'], wire)
+            self.assertEqual((parsed['team_tier'], parsed['match_tier']), (own, target), wire)
+            player = self.read(wire)
+            self.assertEqual(player._team_match_tier, target, wire)
+
+        for wire, own, target in (('PRESET|3|uu', 'ou', 'uu'),
+                                  ('PRESET|153|ou', 'ubers', 'ou'),
+                                  ('PRESET|153|uu', 'ubers', 'uu'),
+                                  ('RANDOM|ou|uu', 'ou', 'uu'),
+                                  ('RANDOM|ubers|ou', 'ubers', 'ou'),
+                                  ('TEXT|ou|YSB0ZWFt|uu', 'ou', 'uu')):
+            parsed = parse_team_wire(wire, strict=True)
+            self.assertEqual(parsed['error'], tier_down_message(own, target), wire)
+            self.assertIsNone(parse_team_wire(wire, strict=False)['error'], wire)
+
+    @quiet
+    def test_deal_tier_preserves_explicit_match_tier_when_playing_up(self):
+        """When online matchmaking fixes the queue tier to OU, a UU preset playing up against a
+        random opponent keeps game.match_tier == 'ou' so the random side draws OU, not UU."""
+        from session.match import deal_tier
+        with contextlib.redirect_stdout(io.StringIO()):
+            game = game_mod.Game(1, 'online')
+            p0 = game.get_player(game.add_player())
+            p1 = game.get_player(game.add_player())
+            apply_team_wire_to_my_player(p0, 'PRESET|392|ou')
+            apply_team_wire_to_my_player(p1, 'RANDOM|ou')
+            game._fixed_match_tier = 'ou'
+        with pin_random_tier(other_than='ou'):
+            game.give_tier()
+        for player in game.players:
+            player.set_team()
+        self.assertEqual((game.match_tier, p0.team_tier, p1.team_tier), ('ou', 'ou', 'ou'))
+        self.assertEqual((tiers_of(p0.pkms), tiers_of(p1.pkms)), (['uu'], ['ou']))
+        self.assertEqual(deal_tier([p0, p1], match_tier='ubers'), 'ubers')
+
 
 class Dealt(Exception):
     """Raised by a test to stop a ``SyncGame`` right after its teams were dealt: a battle

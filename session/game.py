@@ -157,8 +157,10 @@ class Game:
         self.uid = [0,0]
         self._seats_lock = Lock()         # remove_player: the seats of a battle are taken out one at a time
         self.log_text = ''
-        # the tier both teams come from, dealt before every game (``give_tier``)
+        # the tier both teams come from, dealt before every game (``give_tier``);
+        # ``_fixed_match_tier`` is set only when online tier matchmaking locks a queue tier
         self.match_tier = None
+        self._fixed_match_tier = None
 
         self.client = []
         self.server = None
@@ -394,12 +396,14 @@ class Game:
         """Deal the tier of this game's teams: every player's random preset team is drawn from it
         from now on, so both sides always play teams of one tier.
 
-        The tier is that of a team a player plays by its preset number (that team cannot
-        change), else the tier a player chose for its random team, else one drawn at random.
+        When the server's tier matchmaking already locked ``self._fixed_match_tier`` (pending issue 89),
+        that queue tier is preserved so a lower-tier team playing up does not pull the match tier
+        down.  Otherwise the tier is that of a team a player plays by its preset number (that team
+        cannot change), else the tier a player chose for its random team, else one drawn at random.
         The rule is ``session.match.deal_tier``'s, where a session asks for it too.
         """
         from session.match import deal_tier            # here, not above: the session imports this module
-        self.match_tier = deal_tier(self.players)
+        self.match_tier = deal_tier(self.players, match_tier=self._fixed_match_tier)
 
     def get_state(self, pid):
         """What player ``pid`` is told of the battle (``engine.project.project``, under the information

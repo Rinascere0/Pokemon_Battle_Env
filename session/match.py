@@ -21,16 +21,20 @@ from session.human import Person
 from session.session import Session
 
 
-def deal_tier(players):
+def deal_tier(players, match_tier=None):
     """Deal the tier the teams of ``players`` come from: every player's random preset team is drawn from it from
-    now on, so both sides always play teams of one tier.  The tier is that of a team a player plays by its preset
-    number (that team cannot change), else the tier a player chose for its random team, else one drawn at random
-    (of the module's ``random``, as it always was: nothing is drawn before the teams of a game whose teams are
-    given).  Every player's ``team_tier`` is set to it; it is returned."""
-    asked = [player.team_tiers() for player in players]
-    tier = (next((named for named, _ in asked if named in TIERS), None)
-            or next((chosen for _, chosen in asked if chosen in TIERS), None)
-            or random.choice(TIERS))
+    now on, so both sides always play teams of one tier.  When ``match_tier`` is already fixed by online tier
+    matchmaking (pending issue 89), that tier is kept; otherwise the tier is that of a team a player plays by its
+    preset number (that team cannot change), else the tier a player chose for its random team, else one drawn at
+    random (of the module's ``random``, as it always was: nothing is drawn before the teams of a game whose teams
+    are given).  Every player's ``team_tier`` is set to it; it is returned."""
+    if match_tier in TIERS:
+        tier = match_tier
+    else:
+        asked = [player.team_tiers() for player in players]
+        tier = (next((named for named, _ in asked if named in TIERS), None)
+                or next((chosen for _, chosen in asked if chosen in TIERS), None)
+                or random.choice(TIERS))
     for player in players:
         player.team_tier = tier
     return tier

@@ -368,13 +368,18 @@ class TeamAndErrorTests(unittest.TestCase):
     def test_what_may_be_passed_on_as_a_team(self):
         tid = list_preset_team_ids()[0]
         for wire in ('RANDOM', 'random', ' RANDOM ', 'PRESET|%d' % tid, 'TEXT|' + self._b64(self.text),
-                     'RANDOM|ou', 'RANDOM|uu', 'TEXT|ubers|' + self._b64(self.text)):   # with the tier (#24)
+                     'RANDOM|ou', 'RANDOM|uu', 'TEXT|ubers|' + self._b64(self.text),
+                     'PRESET|392|ou', 'RANDOM|uu|ou', 'RANDOM|uu|ubers', 'RANDOM||ou',
+                     'TEXT|uu|' + self._b64(self.text) + '|ou'):   # with tier & play-up match tier (#24, #89)
             self.assertIsNone(team_wire_problem(wire), wire)
         refused = [None, 5, '', '   ', 'PRESET', 'PRESET|abc', 'PRESET|-1', 'PRESET|99999999999',
                    'PRESET|%d x' % tid, 'TEXT|', 'TEXT|not base64!', 'TEXT|' + self._b64('not a team'),
                    'TEXT|%%%', '__SURRENDER__', ['RANDOM'],
                    'RANDOM|nu', 'RANDOM|OU', 'TEXT|nu|' + self._b64(self.text),   # no such tier, as the game server reads it
-                   'TEXT|uu', 'RANDOM|uu|RANDOM', 'TEXT|uu|' + self._b64('not a team')]
+                   'TEXT|uu', 'RANDOM|uu|RANDOM', 'TEXT|uu|' + self._b64('not a team'),
+                   'PRESET|3|uu', 'PRESET|153|ou', 'RANDOM|ou|uu', 'RANDOM|ubers|ou',
+                   'PRESET|392|nu', 'RANDOM|uu|OU', 'RANDOM|uu|ou|ubers',
+                   'TEXT|ubers|' + self._b64(self.text) + '|ou']
         for wire in refused:
             self.assertIsInstance(team_wire_problem(wire), str, repr(wire))
         self.assertIsNone(team_wire_problem('TEXT|' + self._b64(ILLEGAL_TEAM)))

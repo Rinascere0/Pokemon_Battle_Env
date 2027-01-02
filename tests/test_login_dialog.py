@@ -75,6 +75,56 @@ class LoginDialogTests(unittest.TestCase):
         self.assertEqual(dialog.error_label.text(), '')
         self.assertFalse(dialog.error_label.isVisibleTo(dialog))
 
+    def test_matchmaking_tier_selector_allows_play_up_and_blocks_play_down(self):
+        # Without team_tier: tier controls stay hidden and match_tier() is None.
+        plain = self.dialog()
+        self.assertIsNone(plain.lbl_team_tier)
+        self.assertIsNone(plain.combo_match_tier)
+        self.assertIsNone(plain.match_tier())
+
+        def item_at(combo, tier):
+            idx = combo.findData(tier)
+            self.assertGreaterEqual(idx, 0, tier)
+            return idx, combo.model().item(idx)
+
+        # UU team: defaults to UU, no warning; selecting OU shows lower-tier recommendation notice.
+        uu = LoginDialog(team_tier='uu')
+        self.addCleanup(uu.deleteLater)
+        self.assertFalse(uu.lbl_team_tier.isHidden())
+        self.assertEqual(uu.lbl_team_tier.text(), 'UU')
+        self.assertEqual(uu.match_tier(), 'uu')
+        self.assertTrue(uu.lbl_tier_warn.isHidden())
+        self.assertTrue(item_at(uu.combo_match_tier, 'uu')[1].isEnabled())
+        ou_idx, ou_item = item_at(uu.combo_match_tier, 'ou')
+        self.assertTrue(ou_item.isEnabled())
+        self.assertTrue(item_at(uu.combo_match_tier, 'ubers')[1].isEnabled())
+        uu.combo_match_tier.setCurrentIndex(ou_idx)
+        self.assertEqual(uu.match_tier(), 'ou')
+        self.assertFalse(uu.lbl_tier_warn.isHidden())
+        self.assertIn('推荐选择更低分级（UU）', uu.lbl_tier_warn.text())
+
+        # OU team: UU is visibly disabled, OU & Ubers enabled.
+        ou = LoginDialog(team_tier='ou')
+        self.addCleanup(ou.deleteLater)
+        self.assertEqual(ou.match_tier(), 'ou')
+        uu_idx, uu_item = item_at(ou.combo_match_tier, 'uu')
+        self.assertIn('不可低于队伍分级', ou.combo_match_tier.itemText(uu_idx))
+        self.assertFalse(uu_item.isEnabled())
+        self.assertTrue(item_at(ou.combo_match_tier, 'ou')[1].isEnabled())
+        self.assertTrue(item_at(ou.combo_match_tier, 'ubers')[1].isEnabled())
+        # Passing a lower initial match_tier clamps back to team's own tier.
+        ou_clamped = LoginDialog(team_tier='ou', match_tier='uu')
+        self.addCleanup(ou_clamped.deleteLater)
+        self.assertEqual(ou_clamped.match_tier(), 'ou')
+
+        # Ubers team: UU and OU disabled, only Ubers enabled.
+        ubers = LoginDialog(team_tier='ubers')
+        self.addCleanup(ubers.deleteLater)
+        self.assertFalse(item_at(ubers.combo_match_tier, 'uu')[1].isEnabled())
+        self.assertFalse(item_at(ubers.combo_match_tier, 'ou')[1].isEnabled())
+        self.assertTrue(item_at(ubers.combo_match_tier, 'ubers')[1].isEnabled())
+        self.assertEqual(ubers.match_tier(), 'ubers')
+
 
 if __name__ == '__main__':
     unittest.main()

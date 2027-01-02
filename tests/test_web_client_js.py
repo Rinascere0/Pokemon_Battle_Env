@@ -5553,6 +5553,79 @@ process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""
         self.assertEqual(labels, ['#003 Mawile Magearna HO', '#153'])
         self.assertEqual([there[4:] for there in got], [['开始对战  →', '确定']] * 2)
 
+    def test_online_matchmaking_tier_helpers_and_lobby_warn_chip_match_desktop(self):
+        """Pending issue 89: JS tier hierarchy, notices, wire format and lobby playing-up warn chip
+        match Python (data/teams.py, ui/setup_choices.py, ui/lobby.py)."""
+        import base64
+        from data.teams import (TIERS, TIER_LABELS, TIER_ORDER, TIER_RANK,
+                                allowed_match_tiers, can_play_in_tier, tier_mismatch_notice)
+        from ui.setup_choices import TeamChoice, tier_mismatch_notice_zh
+
+        pairs = [[own, target] for own in TIER_ORDER for target in TIER_ORDER]
+        program = (
+            _read('pbe.js') + '\nvar INPUT = ' + json.dumps({'pairs': pairs, 'config': self.config}) + ';\n'
+            + 'globalThis.PBE.config = INPUT.config;\n'
+            + _read('net.js') + '\n' + _read('setup.js') + '\n' + _read('lobby.js')
+            + '\nvar P = globalThis.PBE, S = globalThis.PBE.setup, L = globalThis.PBE.lobby;\n'
+            + """
+var out = INPUT.pairs.map(function (pair) {
+  var own = pair[0], target = pair[1];
+  return {
+    allowed: S.canPlayInTier(own, target, INPUT.config),
+    notice_zh: S.tierMismatchNotice(own, target, INPUT.config),
+    options: S.matchTierOptions(own, INPUT.config),
+  };
+});
+var wires = [
+  new P.TeamChoice({mode: 'random', tier: 'uu'}).to_wire(),
+  new P.TeamChoice({mode: 'random', tier: 'uu', match_tier: 'ou'}).to_wire(),
+  new P.TeamChoice({mode: 'random', match_tier: 'ou'}).to_wire(),
+  new P.TeamChoice({mode: 'preset', preset_id: 3}).to_wire(),
+  new P.TeamChoice({mode: 'preset', preset_id: 3, match_tier: 'uu'}).to_wire(),
+  new P.TeamChoice({mode: 'preset', preset_id: 392, match_tier: 'ou'}).to_wire(),
+  new P.TeamChoice({mode: 'text', showdown_text: 'a team', tier: 'uu', match_tier: 'ubers'}).to_wire(),
+  new P.TeamChoice({mode: 'text', showdown_text: 'a team', match_tier: 'ou'}).to_wire(),
+];
+var lobby_warn = L.view({
+  tier: 'uu', matchTier: 'ou', source: 'preset', shown: 392, favourites: [], recent: [],
+  pasted: '', file: null, check: 'valid', aiLevel: null, opponentShown: false, canSubmit: true,
+  labels: {392: '#392 Sample'}, tiers: {392: 'uu'},
+}, {mode: 'pvp', mayStart: true, error: '', config: INPUT.config}).chips;
+process.stdout.write(JSON.stringify({
+  order: S.TIER_ORDER, rank: S.TIER_RANK, pairs: out, wires: wires, lobby_warn: lobby_warn,
+}));
+"""
+        )
+        result = subprocess.run([_node(), '-'], input=program, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=120, encoding='utf-8')
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        got = json.loads(result.stdout)
+        self.assertEqual(got['order'], list(TIER_ORDER))
+        self.assertEqual(got['rank'], dict(TIER_RANK))
+        for (own, target), row in zip(pairs, got['pairs']):
+            self.assertEqual(row['allowed'], can_play_in_tier(own, target), (own, target))
+            self.assertEqual(row['notice_zh'], tier_mismatch_notice_zh(own, target), (own, target))
+            self.assertEqual([o['name'] for o in row['options'] if o['allowed']],
+                             list(allowed_match_tiers(own)), (own, target))
+            for opt in row['options']:
+                if not opt['allowed']:
+                    self.assertIn('不可低于队伍分级', opt['text'])
+        expected_wires = [
+            TeamChoice(mode='random', tier='uu').to_wire(),
+            TeamChoice(mode='random', tier='uu', match_tier='ou').to_wire(),
+            TeamChoice(mode='random', match_tier='ou').to_wire(),
+            TeamChoice(mode='preset', preset_id=3).to_wire(),
+            TeamChoice(mode='preset', preset_id=3, match_tier='uu').to_wire(),
+            TeamChoice(mode='preset', preset_id=392, match_tier='ou').to_wire(),
+            TeamChoice(mode='text', showdown_text='a team', tier='uu', match_tier='ubers').to_wire(),
+            TeamChoice(mode='text', showdown_text='a team', match_tier='ou').to_wire(),
+        ]
+        self.assertEqual(got['wires'], expected_wires)
+        self.assertEqual([(c['text'], c['tone'], c['actionable']) for c in got['lobby_warn']], [
+            ('登录后由服务器配对', 'plain', False),
+            ('跨分级匹配 OU · 推荐 UU', 'warn', True),
+        ])
+
     def test_the_page_changes_its_layout_where_the_battle_window_does(self):
         """The lobby takes a phone's layout under 960 × 560, where the battle window does (app.js
         ``DESKTOP_LEAST``): the two are read from the files, so they cannot disagree unseen."""

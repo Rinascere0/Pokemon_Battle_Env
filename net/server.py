@@ -7,8 +7,9 @@ from PyQt5.QtNetwork import QTcpServer, QTcpSocket
 from PyQt5.QtCore import pyqtSignal, QObject, Qt, QTimer
 from werkzeug.security import generate_password_hash, check_password_hash
 
+from data.teams import TIER_RANK, tier_mismatch_notice
 from session.game import Game
-from ui.dialogs.team_selection import apply_team_wire_to_my_player
+from ui.setup_choices import apply_team_wire_to_my_player, parse_team_wire
 from ui.ui_player import myPlayer
 
 from net.ids import Signal
@@ -62,7 +63,8 @@ class Server(QTcpServer):
         # {game_id:[socket0,socket1]}
         self.game_clients = {}
         self.game_status = []
-        self.game_waiting = None
+        # {queue_tier_or_None: Game}: one waiting game per matchmaking tier (pending issues 89, 163)
+        self.waiting_games = {}
         # {client_key:{'game_id':,'uid':,'status':,'wire':,'socket':}} -- ``wire`` is what the seat was sent
         # (``protocol.Outgoing``), kept after the battle is gone
         self.game_players = {}
@@ -135,7 +137,7 @@ class Server(QTcpServer):
         self.games = {}
         self.game_clients = {}
         self.game_status = []
-        self.game_waiting = None
+        self.waiting_games = {}
         self.game_players = {}
         self.game_id = 0
         self.pending_team_wire.clear()
@@ -262,6 +264,24 @@ class Server(QTcpServer):
                     if client is not None and wire.outcome != protocol.outcome_json(outcome):
                         self._writing.emit(client, wire.add(protocol.end(outcome)))
 
+    @property
+    def game_waiting(self):
+        """Backwards-compatible view of the per-tier waiting queues (``waiting_games``):
+        prefers the untiered legacy queue if present, else the first waiting game, else None."""
+        if None in self.waiting_games:
+            return self.waiting_games[None]
+        for game in self.waiting_games.values():
+            if game is not None:
+                return game
+        return None
+
+    @game_waiting.setter
+    def game_waiting(self, game):
+        """Backwards-compatible setter for tests that inspect or reset ``server.game_waiting`` directly."""
+        self.waiting_games.clear()
+        if game is not None:
+            self.waiting_games[getattr(game, 'match_tier', None)] = game
+
     def remove_game(self,game_id):
         # A battle can be ended from two threads at once, its own and the one that takes a
         # seat out: whoever comes second finds it gone.  The session records the result a
@@ -269,6 +289,12 @@ class Server(QTcpServer):
         game = self.games.get(game_id)
         if game is not None and len(game.players) >= 2:
             self.ended_names[game_id] = (game.get_player(0).name, game.get_player(1).name)
+        with self._waiting_lock:
+            waiting_games = getattr(self, 'waiting_games', None)
+            if waiting_games is not None:
+                for key, waiting in list(waiting_games.items()):
+                    if waiting is not None and getattr(waiting, 'game_id', None) == game_id:
+                        del waiting_games[key]
         self.games.pop(game_id, None)
         self.game_clients.pop(game_id, None)
         print('remove game:',game_id)
@@ -310,6 +336,9 @@ class Server(QTcpServer):
 
         # if client status DISCONNECT, delete client
         if self.game_players.get(client_key, {'status': READY})['status'] == DISCONNECT:
+            was_waiting = game.get_status() == WAIT and len(game.players) <= 1 and (
+                getattr(game, 'session', None) is None or not getattr(game.session, 'running', False)
+            )
             # remove player from game
             try:
                 game.remove_player(uid)
@@ -318,6 +347,27 @@ class Server(QTcpServer):
                 # makes the next login of that name a reconnect to a battle that is gone,
                 # and the client then waits for ever
                 self.game_players.pop(client_key, None)
+                if was_waiting:
+                    # Pending issue 163: clean up the disconnected socket from game_clients and remove
+                    # an empty waiting game from the tier queue so the next two players pair cleanly.
+                    with self._waiting_lock:
+                        if game_id in self.games and game.get_status() == WAIT and (
+                            getattr(game, 'session', None) is None or not getattr(game.session, 'running', False)
+                        ):
+                            self.game_clients[game_id] = [
+                                self.game_players[p.name]['socket']
+                                for p in game.players
+                                if p.name in self.game_players and self.game_players[p.name].get('socket') is not None
+                            ]
+                            queue_keys = [k for k, v in self.waiting_games.items() if v is game]
+                            queue_tier = queue_keys[0] if queue_keys else getattr(game, 'match_tier', None)
+                            if len(game.players) == 0:
+                                if queue_tier in self.waiting_games and self.waiting_games[queue_tier] is game:
+                                    del self.waiting_games[queue_tier]
+                                self.games.pop(game_id, None)
+                                self.game_clients.pop(game_id, None)
+                            elif len(game.players) == 1:
+                                self.waiting_games[queue_tier] = game
 
     # if a player disconnect after a game start, wait 300s until deletion
     # else, just remove player
@@ -352,6 +402,65 @@ class Server(QTcpServer):
         if socket in self.clients and socket not in self.client_key:
             print('close a connection that sent no login')
             socket.close()
+
+    def _enqueue_client(self, client_key, client_socket, wire, *, rematch=False):
+        """Validate ``wire`` tier rules and seat ``client_key`` in the waiting game for its
+        matchmaking tier (pending issues 89, 163).  Returns True when seated, False if refused.
+
+        Under ``_waiting_lock``, ``waiting_games[queue_tier]`` is cleared ONLY once the game has
+        two players (len == 2), so an empty or single-seat waiting game never strands the next
+        two players in separate games.
+        """
+        parsed = parse_team_wire(wire, strict=True)
+        if parsed['error'] is not None:
+            if rematch:
+                self._writing.emit(client_socket, protocol.encode(protocol.notice(parsed['error'])))
+            else:
+                reason = 'tier' if (parsed['team_tier'] in TIER_RANK and parsed['match_tier'] in TIER_RANK) else 'login'
+                self._turn_away(client_socket, reason, client_key, detail=parsed['error'])
+            return False
+
+        queue_tier = parsed['match_tier']
+        with self._waiting_lock:
+            game = self.waiting_games.get(queue_tier)
+            if (game is None or game.game_id not in self.games or getattr(game, 'end', False)
+                    or game.get_status() != WAIT or len(game.players) >= 2):
+                self.waiting_games.pop(queue_tier, None)
+                game = self.create_game()
+                game.match_tier = queue_tier
+                if queue_tier is not None:
+                    game._fixed_match_tier = queue_tier
+                self.waiting_games[queue_tier] = game
+            uid = game.add_player(player=None, name=client_key)
+            seats = self.game_clients[game.game_id]
+            while len(seats) < uid:
+                seats.append(None)
+            if uid < len(seats):
+                seats[uid] = client_socket
+            else:
+                seats.append(client_socket)
+            if len(game.players) == 2:          # both clients are here: the battle is played from now
+                self.waiting_games.pop(queue_tier, None)
+                self.start_session(game)
+
+        self.game_players[client_key] = {
+            'uid': uid,
+            'game_id': game.game_id,
+            'status': READY,
+            'wire': protocol.Outgoing(),
+            'socket': client_socket,
+        }
+        self.last_team_wire[client_key] = wire
+        self._writing.emit(client_socket, protocol.encode(protocol.hello(game.game_id, uid)))
+        pl = self.games[game.game_id].get_player(uid)
+        if isinstance(pl, myPlayer):
+            apply_team_wire_to_my_player(pl, wire)
+        else:
+            pl._team_configured = True
+        mismatch = tier_mismatch_notice(parsed['team_tier'], parsed['match_tier'])
+        if mismatch:
+            self._writing.emit(client_socket, protocol.encode(protocol.notice(mismatch)))
+        return True
 
     def verify_client(self,client_socket, game=None, seq=None):
         """A client logged in as ``self.client_key[client_socket]``: it is given a seat, or the seat it had.  Called on
@@ -393,29 +502,14 @@ class Server(QTcpServer):
                     self._writing.emit(client_socket, cell)
                 self._writing.emit(client_socket, protocol.encode(frame))
         else:
-            # new client add into game.  Two clients that log in at the same moment used to
-            # each find no game waiting and each make one, and then each waited for an
-            # opponent for ever.
-            with self._waiting_lock:
-                if not self.game_waiting:
-                    game_ = self.create_game()
-                    self.game_waiting = game_
-                else:
-                    game_ = self.game_waiting
-                    self.game_waiting = None
-                uid = game_.add_player(player=None,name=client_key)
-                if len(game_.players) == 2:          # both clients are here: the battle is played from now
-                    self.start_session(game_)
-
-            self.game_players[client_key]={
-                'uid':uid,
-                'game_id':game_.game_id,
-                'status':READY,
-                'wire':protocol.Outgoing(),
-                'socket':client_socket
-            }
-            self.game_clients[game_.game_id].insert(uid, client_socket)
-            self._writing.emit(client_socket, protocol.encode(protocol.hello(game_.game_id, uid)))
+            # New client: queued by matchmaking tier (pending issues 89, 163).
+            wire = self.pending_team_wire.pop(client_key, None)
+            if wire is None:
+                wire = self.last_team_wire.get(client_key, 'RANDOM')
+            if not self._enqueue_client(client_key, client_socket, wire, rematch=False):
+                return
+            self.signals.status_updated.emit(f"New Connection: {client_socket.peerAddress().toString()}:{client_socket.peerPort()}")
+            return
 
         uid = self.game_players[client_key]['uid']
         game_id = self.game_players[client_key]['game_id']
@@ -474,37 +568,19 @@ class Server(QTcpServer):
         old_gid = self.game_players[client_key]['game_id']
         if old_gid in self.games:
             g = self.games[old_gid]
-            if not g.end and g.get_status() != END:
+            if not getattr(g, 'end', False) and g.get_status() != END:
                 return
-        del self.game_players[client_key]
-        with self._waiting_lock:               # a client that logs in just now: see verify_client
-            if not self.game_waiting:
-                game = self.create_game()
-                self.game_waiting = game
-            else:
-                game = self.game_waiting
-                self.game_waiting = None
-            uid = game.add_player(player=None, name=client_key)
-            if len(game.players) == 2:          # both asked for the next battle: it is played from now
-                self.start_session(game)
-        self.game_players[client_key] = {
-            'uid': uid,
-            'game_id': game.game_id,
-            'status': READY,
-            'wire': protocol.Outgoing(),
-            'socket': socket,
-        }
-        self.game_clients[game.game_id].insert(uid, socket)
-        self._writing.emit(socket, protocol.encode(protocol.hello(game.game_id, uid)))
-        pl = self.games[game.game_id].get_player(uid)
         if team_wire is not None:
-            self.last_team_wire[client_key] = team_wire if team_wire else 'RANDOM'
-        wire = self.last_team_wire.get(client_key, 'RANDOM')
-        if isinstance(pl, myPlayer):
-            apply_team_wire_to_my_player(pl, wire)
+            wire = team_wire if team_wire else 'RANDOM'
         else:
-            pl._team_configured = True
-        self.signals.status_updated.emit(f'Rematch queue: {client_key}')
+            wire = self.last_team_wire.get(client_key, 'RANDOM')
+        parsed = parse_team_wire(wire, strict=True)
+        if parsed['error'] is not None:
+            self._writing.emit(socket, protocol.encode(protocol.notice(parsed['error'])))
+            return
+        del self.game_players[client_key]
+        if self._enqueue_client(client_key, socket, wire, rematch=True):
+            self.signals.status_updated.emit(f'Rematch queue: {client_key}')
 
     def _unreadable(self, what, error):
         """Something a client sent could not be dealt with.  An exception that leaves a slot of the event loop ends the
@@ -558,9 +634,15 @@ class Server(QTcpServer):
 
     def _login(self, socket, user, password, team, game, seq):
         """The login frame of a client that speaks the protocol: looked up in Redis as before (a new name makes an
-        account, any password), turned away when its name is online already or its password is wrong, seated otherwise.
+        account, any password), turned away when its name is online already, its password is wrong, or its team tier
+        is disallowed for the requested matchmaking tier (pending issue 89), seated otherwise.
         The password is not printed, here or anywhere (PENDING_ISSUES 73: it was, with the name)."""
         print('Incoming user', user, 'team', team[:40] if len(team) > 40 else team)
+        parsed = parse_team_wire(team, strict=True)
+        if parsed['error'] is not None:
+            reason = 'tier' if (parsed['team_tier'] in TIER_RANK and parsed['match_tier'] in TIER_RANK) else 'login'
+            self._turn_away(socket, reason, user, detail=parsed['error'])
+            return
         cur_pwd = self.get_redis_user(user)
         if cur_pwd:
             if user in self.online_users:
@@ -648,10 +730,10 @@ class Server(QTcpServer):
         except RuntimeError:
             return                  # the socket is gone: its client left and it was deleted
 
-    def _turn_away(self, socket, reason, user=None):
+    def _turn_away(self, socket, reason, user=None, detail=None):
         """Tell a client that is not let in why, and close its line (on the thread of the event loop:
         the line is written at once, it would not be read after the socket is closed)."""
-        self._write(socket, protocol.encode(protocol.refused(reason, user)))
+        self._write(socket, protocol.encode(protocol.refused(reason, user, detail=detail)))
         socket.close()
 
     def _turn_away_old_client(self, socket):

@@ -363,9 +363,12 @@ class _AtOnce(object):
         Server._write(self.server, client, cell)
 
 
+_SERVER_PROPS = {name: attr for name, attr in vars(Server).items() if type(attr) is property}
+
+
 def _server_with(clients=(), names=(), battles=None, seats=None):
     """A ``Server`` that is no QTcpServer: ``client_key`` maps a socket to its user name."""
-    server = _bind(_StandIn())
+    server = _bind(type('_StandIn', (_StandIn,), _SERVER_PROPS)())
     server._writing = _AtOnce(server)
     server.clients = list(clients)
     server.client_key = dict((client, name) for client, name in zip(clients, names) if name)
@@ -379,6 +382,7 @@ def _server_with(clients=(), names=(), battles=None, seats=None):
     server.last_team_wire = {}
     server.ended_names = {}                # the seats of games gone off the books, for game_end
     server.online_users = []
+    server.waiting_games = {}
     server.game_waiting = None
     server._waiting_lock = threading.Lock()
     server._seats_lock = threading.Lock()
@@ -929,6 +933,167 @@ class LeavingClientsTests(unittest.TestCase):
             server.game_players = {}                            # what stopping the server leaves
             Server.remove_player(server, socket)                # used to raise KeyError
         self.assertEqual(server.clients, [])
+
+
+class TierMatchmakingAndWaitDisconnectTests(unittest.TestCase):
+    """Online per-tier matchmaking queues (pending issue 89) and waiting-room disconnect cleanup
+    (pending issue 163): lower-tier teams may play up with a lower-tier recommendation notice,
+    higher-tier teams may not play down, different tiers wait in separate queues, and a client
+    disconnecting while waiting never strands the next two clients in separate games."""
+
+    def make_server(self):
+        server = _server_with([], [])
+        server.game_id = 0
+        server.game_clients = {}
+        server.get_redis_user = lambda name: None
+        server.create_redis_user = lambda user, password: None
+        started = []
+
+        def create_waiting():
+            server.game_id += 1
+            battle = _Battle(WAIT, players=0)
+            battle.game_id = server.game_id
+            battle.session = None
+            battle.end = False
+            battle.match_tier = None
+            battle.remove_player = lambda uid: (battle.removed.append(uid), battle.players.pop(uid))
+            server.games[battle.game_id] = battle
+            server.game_clients[battle.game_id] = []
+            return battle
+
+        server.create_game = create_waiting
+        server.start_session = lambda game: (started.append(game), setattr(game, 'session', _Session(game)))
+        return server, started
+
+    def login_client(self, server, name, wire):
+        sock = _Client()
+        server.clients.append(sock)
+        sock.hold(protocol.encode(protocol.login(protocol.VERSION, name, 'pw', wire)))
+        with _quiet():
+            server.read_client(sock)
+        return sock
+
+    def disconnect_waiting(self, server, sock):
+        with patch('net.server.Thread', _NoThread), _quiet():
+            Server.client_disconnected(server, sock)
+            name = server.game_players and next((k for k, v in server.game_players.items() if v['socket'] is sock), None)
+        return name
+
+    def test_different_tiers_do_not_cross_pair_and_same_tier_pairs(self):
+        server, started = self.make_server()
+        ou1 = self.login_client(server, 'ou1', 'PRESET|3')
+        uu1 = self.login_client(server, 'uu1', 'PRESET|392')
+        self.assertEqual(started, [])
+        self.assertEqual(server.game_players['ou1']['game_id'], 1)
+        self.assertEqual(server.game_players['uu1']['game_id'], 2)
+        self.assertEqual(set(server.waiting_games), {'ou', 'uu'})
+        ou2 = self.login_client(server, 'ou2', 'RANDOM|ou')
+        self.assertEqual(len(started), 1)
+        self.assertEqual(started[0].game_id, 1)
+        self.assertEqual(server.game_players['ou2']['game_id'], 1)
+        self.assertNotIn('ou', server.waiting_games)
+        self.assertIn('uu', server.waiting_games)
+        uu2 = self.login_client(server, 'uu2', 'RANDOM|uu')
+        self.assertEqual(len(started), 2)
+        self.assertEqual(started[1].game_id, 2)
+        self.assertEqual(server.waiting_games, {})
+        self.assertEqual(len(ou1.written), 1)
+        self.assertEqual(len(uu1.written), 1)
+
+    def test_uu_team_can_play_up_in_ou_with_notice_and_preserves_match_tier(self):
+        from data.teams import tier_mismatch_notice
+        server, started = self.make_server()
+        ou1 = self.login_client(server, 'ou_player', 'RANDOM|ou')
+        uu_up = self.login_client(server, 'uu_player', 'PRESET|392|ou')
+        self.assertEqual(len(started), 1)
+        game = started[0]
+        self.assertEqual(server.game_players['uu_player']['game_id'], game.game_id)
+        self.assertEqual((game.match_tier, game._fixed_match_tier), ('ou', 'ou'))
+        self.assertEqual(server.waiting_games, {})
+        # Seat 0 got hello only; seat 1 got hello + lower-tier recommendation notice.
+        self.assertEqual(ou1.written, [protocol.encode(protocol.hello(game.game_id, 0))])
+        self.assertEqual(uu_up.written, [
+            protocol.encode(protocol.hello(game.game_id, 1)),
+            protocol.encode(protocol.notice(tier_mismatch_notice('uu', 'ou'))),
+        ])
+
+    def test_higher_tier_team_is_refused_on_login_and_rematch_when_playing_down(self):
+        from ui.setup_choices import tier_down_message
+        server, started = self.make_server()
+        bad = self.login_client(server, 'ou_down', 'PRESET|3|uu')
+        expected = protocol.encode(protocol.refused('tier', 'ou_down', tier_down_message('ou', 'uu')))
+        self.assertEqual(bad.written, [expected])
+        self.assertTrue(bad.closed)
+        self.assertEqual((server.online_users, server.game_players, server.waiting_games, server.games), ([], {}, {}, {}))
+
+        # Rematch play-down is also rejected without seating the player in a waiting game.
+        alice = _Client()
+        server = _server_with([alice], ['alice'], seats={'alice': seat(0, 1, END, alice)})
+        server.game_id = 1
+        server.game_clients = {1: [alice]}
+        server.get_redis_user = lambda name: None
+        alice.hold(protocol.encode({'type': 'rematch', 'game': 1, 'team': 'PRESET|153|ou'}))
+        with _quiet():
+            server.read_client(alice)
+        self.assertEqual(alice.written, [protocol.encode(protocol.notice(tier_down_message('ubers', 'ou')))])
+        self.assertEqual((server.waiting_games, server.game_players['alice']['game_id']), ({}, 1))
+
+    def test_disconnect_while_waiting_login_does_not_strand_next_two(self):
+        """Pending issue 163: Alice logs in, disconnects while waiting; Bob and Carol then log in
+        and must pair in the same game rather than being split across two waiting games."""
+        server, started = self.make_server()
+        alice = self.login_client(server, 'alice', 'PRESET|3')
+        self.assertEqual(server.game_players['alice']['game_id'], 1)
+        with patch('net.server.Thread', _NoThread), _quiet():
+            Server.client_disconnected(server, alice)
+            Server.remove_player_timeout(server, 'alice')
+        self.assertEqual((server.waiting_games, server.games, server.game_clients, server.game_players),
+                         ({}, {}, {}, {}))
+        bob = self.login_client(server, 'bob', 'PRESET|3')
+        carol = self.login_client(server, 'carol', 'RANDOM|ou')
+        self.assertEqual(len(started), 1)
+        self.assertEqual(server.game_players['bob']['game_id'], server.game_players['carol']['game_id'])
+        self.assertEqual(started[0].game_id, server.game_players['bob']['game_id'])
+        self.assertEqual(server.waiting_games, {})
+        self.assertEqual(len(bob.written), 1)
+        self.assertEqual(len(carol.written), 1)
+
+    def test_disconnect_while_waiting_rematch_does_not_strand_next_two(self):
+        """Pending issue 163 (rematch path): after game 1 ends, Alice rematches and disconnects
+        while waiting; Bob and Carol then rematch and must pair in the same new game."""
+        server, started = self.make_server()
+        a0, b0, c0 = _Client(), _Client(), _Client()
+        ended_battle = _Battle(END)
+        ended_battle.game_id = 1
+        ended_battle.end = True
+        server.games = {1: ended_battle}
+        server.game_clients = {1: [a0, b0]}
+        server.game_id = 1
+        server.clients = [a0, b0, c0]
+        server.client_key = {a0: 'alice', b0: 'bob', c0: 'carol'}
+        server.game_players = {
+            'alice': seat(0, 1, READY, a0),
+            'bob': seat(1, 1, READY, b0),
+            'carol': seat(0, 1, READY, c0),
+        }
+        a0.hold(protocol.encode({'type': 'rematch', 'game': 1, 'team': 'PRESET|3'}))
+        with _quiet():
+            server.read_client(a0)
+        self.assertIn('ou', server.waiting_games)
+        with patch('net.server.Thread', _NoThread), _quiet():
+            Server.client_disconnected(server, a0)
+            Server.remove_player_timeout(server, 'alice')
+        # Alice's new waiting game (2) is removed; ended game 1 remains untouched.
+        self.assertEqual((server.waiting_games, server.games, server.game_clients),
+                         ({}, {1: ended_battle}, {1: [a0, b0]}))
+        b0.hold(protocol.encode({'type': 'rematch', 'game': 1, 'team': 'PRESET|3'}))
+        c0.hold(protocol.encode({'type': 'rematch', 'game': 1, 'team': 'RANDOM|ou'}))
+        with _quiet():
+            server.read_client(b0)
+            server.read_client(c0)
+        self.assertEqual(len(started), 1)
+        self.assertEqual(server.game_players['bob']['game_id'], server.game_players['carol']['game_id'])
+        self.assertEqual(server.waiting_games, {})
 
 
 class LeavingMidBattleTests(unittest.TestCase):

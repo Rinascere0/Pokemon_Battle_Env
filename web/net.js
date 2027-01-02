@@ -8,23 +8,89 @@
   var UNCONNECTED = 'Unconnected', CONNECTING = 'Connecting', CONNECTED = 'Connected';
 
   // ui/dialogs/team_selection.py: TeamChoice
+  var FALLBACK_TIERS = [
+    {name: 'ou', label: 'OU', rank: 1, presets: []},
+    {name: 'ubers', label: 'Ubers', rank: 2, presets: []},
+    {name: 'uu', label: 'UU', rank: 0, presets: []},
+  ];
+  var FALLBACK_RANK = {uu: 0, ou: 1, ubers: 2};
+
+  function tierList() {
+    return (PBE.config && PBE.config.tiers && PBE.config.tiers.length) ? PBE.config.tiers : FALLBACK_TIERS;
+  }
+
+  function presetTierOf(tid) {
+    if (tid === null || tid === undefined) return null;
+    var list = tierList();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].presets && list[i].presets.indexOf(tid) >= 0) return list[i].name;
+    }
+    return null;
+  }
+
+  function rankOf(tier) {
+    var list = tierList();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].name === tier && typeof list[i].rank === 'number') return list[i].rank;
+    }
+    return FALLBACK_RANK[tier];
+  }
+
   function TeamChoice(fields) {
     this.mode = fields.mode;
     this.preset_id = fields.preset_id === undefined ? null : fields.preset_id;
     this.showdown_text = fields.showdown_text === undefined ? null : fields.showdown_text;
-    // one of the tiers (lib.read_team.TIERS): the game is played in it, whoever picks a team at random
+    // one of the tiers (data.teams.TIERS): the game is played in it, whoever picks a team at random
     this.tier = fields.tier === undefined ? null : fields.tier;
+    // optional online matchmaking tier when different from the team's own tier (pending issue 89)
+    this.match_tier = fields.match_tier === undefined ? null : fields.match_tier;
   }
+  TeamChoice.prototype.effective_team_tier = function () {
+    if (this.mode === 'preset' && this.preset_id !== null && this.preset_id !== undefined) {
+      return presetTierOf(this.preset_id);
+    }
+    return rankOf(this.tier) !== undefined ? this.tier : null;
+  };
+  TeamChoice.prototype.effective_match_tier = function () {
+    if (rankOf(this.match_tier) !== undefined) return this.match_tier;
+    return this.effective_team_tier();
+  };
+  function canPlayInMatchTier(own, target) {
+    var rOwn = rankOf(own), rTarget = rankOf(target);
+    return rTarget !== undefined && (rOwn === undefined || rOwn <= rTarget);
+  }
+
+  TeamChoice.prototype.with_match_tier = function (matchTier) {
+    var own = this.effective_team_tier();
+    var normalized = (matchTier && matchTier !== own && canPlayInMatchTier(own, matchTier)) ? matchTier : null;
+    return new TeamChoice({
+      mode: this.mode,
+      preset_id: this.preset_id,
+      showdown_text: this.showdown_text,
+      tier: this.tier,
+      match_tier: normalized,
+    });
+  };
   // The team as a client hands it to the server: RANDOM|tier, PRESET|id (its tier is the
   // preset's) or TEXT|tier|base64.  Without a tier: RANDOM or TEXT|base64.
+  // When playing up in a higher matchmaking tier, a trailing |match_tier is appended.
   TeamChoice.prototype.to_wire = function () {
-    if (this.mode === 'random') return this.tier ? 'RANDOM|' + this.tier : 'RANDOM';
-    if (this.mode === 'preset') return 'PRESET|' + this.preset_id;
-    if (this.mode === 'text') return 'TEXT|' + (this.tier ? this.tier + '|' : '') + base64(this.showdown_text);
+    var own = this.effective_team_tier();
+    var matchTier = (this.match_tier && this.match_tier !== own && canPlayInMatchTier(own, this.match_tier))
+      ? this.match_tier : null;
+    var extra = matchTier ? '|' + matchTier : '';
+    if (this.mode === 'random') {
+      var base = own ? 'RANDOM|' + own : 'RANDOM';
+      if (extra) return (own ? base : 'RANDOM|') + extra;
+      return base;
+    }
+    if (this.mode === 'preset') return 'PRESET|' + this.preset_id + extra;
+    if (this.mode === 'text') return 'TEXT|' + (own ? own + '|' : '') + base64(this.showdown_text) + extra;
     return 'RANDOM';
   };
   TeamChoice.prototype.to_json = function () {
-    return {mode: this.mode, preset_id: this.preset_id, showdown_text: this.showdown_text, tier: this.tier};
+    return {mode: this.mode, preset_id: this.preset_id, showdown_text: this.showdown_text,
+            tier: this.tier, match_tier: this.match_tier};
   };
 
   function base64(text) {

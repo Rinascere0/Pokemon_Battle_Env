@@ -64,6 +64,7 @@ class myPlayer(UI_Player):
         self._team_drawn_id = None
         # the tier chosen in the setup dialog: the game is asked to be of it (``team_tiers``)
         self._team_tier = None
+        self._team_match_tier = None
 
     def apply_team_choice(self, choice):
         """由客户端 UI 在开局前注入（离线）；在线由 apply_team_wire_to_my_player 设置。"""
@@ -81,6 +82,7 @@ class myPlayer(UI_Player):
             self._team_showdown_text = None
         self._team_drawn_id = getattr(choice, 'preset_id', None) if self._team_load_mode == 'random' else None
         self._team_tier = getattr(choice, 'tier', None)
+        self._team_match_tier = getattr(choice, 'match_tier', None)
         self._team_configured = True
 
     def team_tiers(self):

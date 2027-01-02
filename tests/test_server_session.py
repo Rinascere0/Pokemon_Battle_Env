@@ -95,7 +95,7 @@ class _Line(object):
         self.protocol, self.reader = protocol.Messages(), protocol.Reader()
         self.sock = sock if sock is not None else socket.create_connection(('127.0.0.1', port), timeout=20)
         self.sock.setblocking(False)
-        self.raw, self.frames, self.messages, self.wrote = b'', [], [], []
+        self.raw, self.frames, self.messages, self.wrote, self.notices = b'', [], [], [], []
         self.pending, self.asks, self.silent, self.ended, self.resumes = False, 0, False, False, 0
         self.login()
 
@@ -126,6 +126,10 @@ class _Line(object):
                 self.ended = False                          # a battle of its own
             elif kind == 'resume':
                 self.resumes += 1
+            elif kind == 'notice':
+                self.notices.append(frame.get('text', ''))
+            elif kind == 'refused':
+                self.notices.append('refused:%s:%s' % (frame.get('reason', ''), frame.get('text', '')))
             message = self.protocol.take(frame)
             if message is None or isinstance(message, str):  # what names the battle, a line for the window
                 continue
@@ -1175,6 +1179,42 @@ class OnTheSecondProtocol(OnTheServer):
             self.assertEqual((line.frames[-1][1], line.protocol.outcome['kind']), ('end', 'crash'))
         self.assertEqual((self.server.games, game.end, self.totals(), 'log_counter' in self.redis.strings),
                          ({}, True, {'BJK': ('0', '0'), 'Satoshi': ('0', '0')}, False))
+
+    def test_waiting_disconnect_and_cross_tier_play_up_on_real_server(self):
+        """Pending issues 89 & 163 over real localhost TCP sockets:
+        1) Alice logs in with UU and disconnects while waiting -> empty waiting game is cleaned up.
+        2) Bob (UU playing up in OU) and Carol (OU preset) log in -> paired in the same OU game,
+           Bob receives the lower-tier recommendation notice, both are asked for leads, and game.match_tier == 'ou'."""
+        from data.teams import tier_mismatch_notice
+
+        alice = self.client('AliceWait', 'PRESET|392')
+        self.settle(lambda: 'AliceWait' in self.server.game_players, what='AliceWait was not seated')
+        alice.close()
+        alice.sock = None
+        alice.protocol.forget()
+        self.settle(lambda: not self.server.games and not self.server.waiting_games,
+                    what='empty waiting game was not cleaned up after disconnect')
+
+        bob = self.client('BobUU', 'PRESET|392|ou')
+        carol = self.client('CarolOU', 'PRESET|3')
+        self.asked(bob, carol)
+        game = self.games[-1]
+        self.assertEqual((game.match_tier, game._fixed_match_tier), ('ou', 'ou'))
+        self.assertIn(tier_mismatch_notice('uu', 'ou'), bob.notices)
+        self.assertEqual(carol.notices, [])
+        self.assertEqual(self.server.waiting_games, {})
+        carol.surrender()
+        self.over(bob, carol)
+        self.settle(lambda: not self.server.games)
+
+    def test_higher_tier_team_is_refused_from_lower_tier_on_real_server(self):
+        """Pending issue 89 over a real socket: an OU preset asking for UU is refused with reason 'tier'."""
+        from ui.setup_choices import tier_down_message
+        frame = protocol.encode(protocol.login(protocol.VERSION, 'DaveOU', PASSWORD, 'PRESET|3|uu'))
+        said = self.said_then_closed(self.raw_line(frame), 'tier-down login was not refused and closed')
+        self.assertEqual(said, protocol.encode(protocol.refused('tier', 'DaveOU', tier_down_message('ou', 'uu'))))
+        self.assertEqual((self.server.client_key, self.server.games, self.server.waiting_games,
+                          self.server.game_players), ({}, {}, {}, {}))
 
 
 if __name__ == '__main__':

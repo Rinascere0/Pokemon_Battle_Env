@@ -1643,6 +1643,52 @@ class ComingBackTests(LobbyCase):
         self.assertEqual(chosen(lobby), ('preset', d.shown_preset()))
 
 
+class OnlineMatchmakingLobbyTests(LobbyCase):
+    """Lobby quick-area warning chip and LoginDialog handoff when playing up in PvP (pending issue 89)."""
+
+    @quiet
+    def test_pvp_play_up_shows_warn_chip_and_hands_match_tier_to_login_and_client(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
+        # Same-tier PvP has only the standard paired chip.
+        self.assertEqual([(c._text, c.tone, c.actionable) for c in lobby._chips],
+                         [('登录后由服务器配对', 'plain', False)])
+        # Switch to UU and explicitly choose OU matchmaking tier -> amber warn chip appears.
+        d.combo_tier.setCurrentIndex(d.combo_tier.findData('uu'))
+        d.choose('preset')
+        uu_id = d.presets_shown()[0]
+        d.select_preset(uu_id)
+        d.combo_match_tier.setCurrentIndex(d.combo_match_tier.findData('ou'))
+        self.assertEqual([(c._text, c.tone, c.actionable) for c in lobby._chips], [
+            ('登录后由服务器配对', 'plain', False),
+            ('跨分级匹配 OU · 推荐 UU', 'warn', True),
+        ])
+        # Start online: LoginDialog receives team_tier='uu', match_tier='ou'; switching to ubers
+        # in LoginDialog overrides the wire sent to the server.
+        seen = []
+        sent = []
+
+        class PickUbers(LoginDialog):
+            def exec_(self):
+                seen.append((self.lbl_team_tier.text(), self.match_tier()))
+                self.username_edit.setText('uu_player')
+                self.combo_match_tier.setCurrentIndex(self.combo_match_tier.findData('ubers'))
+                self.accept()
+                return 1
+
+        with patch.object(lobby_mod, 'LoginDialog', PickUbers), \
+                patch.object(Client, 'connect_to_server',
+                             lambda client, host, port, user, pw: sent.append(client.team_wire_payload)):
+            QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        self.assertEqual(seen, [('UU', 'ou')])
+        self.assertEqual(sent, ['PRESET|%d|ubers' % uu_id])
+        if lobby.battle_window is not None:
+            window = lobby.battle_window
+            lobby._window_closing(window)
+            window.close()
+            window.deleteLater()
+
 
 class EntryPointTests(unittest.TestCase):
     """The entry ``app.run`` (the old root ``run.py``) and ``run_client_lobby``."""

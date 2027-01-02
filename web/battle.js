@@ -167,7 +167,7 @@
     this.rematch_button.disabled = true;
     this.replay_button.disabled = true;
     if (this.fx) this.fx.arm();                     // the next battle: animated or not, as the box says
-    PBE.dialogs.team_setup({choose_opponent: !this.online}).then(function (setup) {
+    PBE.dialogs.team_setup({choose_opponent: !this.online, online: !!this.online}).then(function (setup) {
       if (setup === null || setup.team === null) {
         self._after_setup_dialog();
         return;
@@ -393,12 +393,22 @@
     if (this.replay_only) return;
     this.menu_shut();
     if (this.client.socket.state() !== 'Connected') {
-      PBE.dialogs.login().then(function (info) {
-        if (info === null) return;
-        // online the opponent is a person: there is no level to choose
-        return PBE.dialogs.team_setup({choose_opponent: false}).then(function (setup) {
-          if (setup === null || setup.team === null) return;
-          self.go_online(setup.team, info);
+      // online the opponent is a person: there is no level to choose, and the player may pick
+      // a matchmaking tier at or above the team's tier (pending issue 89)
+      PBE.dialogs.team_setup({choose_opponent: false, online: true}).then(function (setup) {
+        if (setup === null || setup.team === null) return;
+        var own_tier = typeof setup.team.effective_team_tier === 'function'
+          ? setup.team.effective_team_tier() : setup.team.tier;
+        var login_opts = {
+          team_tier: own_tier,
+          match_tier: setup.team.match_tier || null,
+        };
+        return PBE.dialogs.login(login_opts).then(function (info) {
+          if (info === null) return;
+          var team = (info.match_tier && info.match_tier !== own_tier &&
+                      typeof setup.team.with_match_tier === 'function')
+            ? setup.team.with_match_tier(info.match_tier) : setup.team;
+          self.go_online(team, info);
         });
       });
     } else {

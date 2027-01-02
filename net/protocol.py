@@ -35,7 +35,7 @@ SIGNAL_OF = {'lead': Signal.Switch, 'move': Signal.Move, 'switch': Signal.Switch
 KIND_OF = dict((signal, kind) for kind, signal in SIGNAL_OF.items())
 END = Signal.End
 OUTCOMES = ('decided', 'surrender', 'aborted', 'crash', 'cancelled')
-REASONS = ('version', 'login', 'name', 'password')
+REASONS = ('version', 'login', 'name', 'password', 'tier')
 CLIENT_FRAMES = ('login', 'answer', 'surrender', 'rematch')
 SERVER_FRAMES = ('refused', 'hello', 'events', 'request', 'resume', 'end', 'notice')
 NEW_LINE = b'\n'
@@ -186,13 +186,17 @@ def read_rematch(frame):
 
 
 # ---------------------------------------------------------------- the frames the server sends
-def refused(reason, user=None):
+def refused(reason, user=None, detail=None):
     """The frame that turns a client away, and the sentence the server said before this protocol (``text``): the
-    reasons are those of the server's refusals before, one word each."""
-    text = {'version': 'This server speaks the online protocol version %d: update your client' % VERSION,
-            'login': 'Invalid login frame',
-            'name': 'User: %s is already online!' % user,
-            'password': 'Wrong Password for user: %s!' % user}[reason]
+    reasons are those of the server's refusals before, one word each (plus ``tier`` for disallowed tier matchups)."""
+    if reason == 'tier' and detail:
+        text = str(detail)
+    else:
+        text = {'version': 'This server speaks the online protocol version %d: update your client' % VERSION,
+                'login': 'Invalid login frame',
+                'name': 'User: %s is already online!' % user,
+                'password': 'Wrong Password for user: %s!' % user,
+                'tier': detail or 'Team tier is not allowed in the requested matchmaking tier'}[reason]
     return {'type': 'refused', 'reason': reason, 'text': text}
 
 
