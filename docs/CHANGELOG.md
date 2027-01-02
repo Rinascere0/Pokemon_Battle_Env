@@ -8,6 +8,16 @@
 
 ## 2027-01-02
 
+### #215 — Real sprite and icon fallbacks, Essentials-aligned clip mapping, and the setup popover below the cards (pending issues 18, 98, 128, 129, 97; 206 and 207 closed as already fixed)
+
+- **形态到物种的逐段回退（原第 18、142 条的延伸）**：`app/web_server.py` 的 `_sprite_file_of`/`_sprite_path`/`_icon_file_of`、`ui/dialogs/team_art.py` 的 `sprite_path`/`mini_icon`、`ui/battle_window.py` 的 `_sprite_file`/`_mini_sprite` 把形态回退改成一次去一段连字符（`Necrozma-Dawn-Wings` → `Necrozma-Dawn` → `Necrozma`；`Pichu-Spiky-eared` 走两段到 `pichu`）。
+- **不是图片的素材按没有算（原第 18、98 条）**：素材库曾把 Showdown 上没有的图存成 404 网页（13 个背面 gif、icon.zip 里 47 个条目）。服务器 `_sprite_is_gif` 校验 GIF 魔数（负例缓存）、`_icon_entry` 只收 PNG 条目（`/assets/icon/...` 不再把 HTML 当 `image/png` 发出），桌面 `battle_window._is_gif` 同一套；素材子模块未更新时客户端干净退回物种的图。素材真身（12 个背面动画 gif、2 个正面 gif、29 个真图标）在 [`PBE_assets` PR #6](https://github.com/Rinascere0/PBE_assets/pull/6) 补回，其合并后子模块指针另一次提交跟进；本 PR 在新旧两种素材状态下测试都成立。
+- **片段换算对齐 Essentials（原第 128、129 条）**：`ui/fx_plan.py` 与 `web/fx.js` 的 `mapper`——焦点 1、2 的图片按它所贴那只的站位平移，距离按场地缩放（横 `w/512`、纵 `h/384`，同焦点 4），线段反过来不再翻（脚下的一团火回到脚下）；只有焦点 3 的图片跟线段走并在线段反向时左右镜像（`ui/fx_stage.py` 与 `web/fx.js` 的 `cel` 同步）；只在一身上放的片段里各格子离站位的距离走同一套场地缩放，手机竖屏不再散开。条目验证例：使用者 (433,156)、目标 (222,277) 时目标头顶 36 像素的图落在目标上方 34.5 像素（原先是它脚下）。`tests/test_ui_fx_plan.py` 两端对账全绿，桌面与网页的记录数按新规则更新。
+- **对战设置的悬停浮层不盖卡片（原第 97 条）**：`web/setup.js` 的 `present_detail`——悬停（非钉住）的浮层会盖到卡片行时改放到卡片行下方、限高在页脚之上自己滚；1024×540 复现实测第五张卡中心 `elementFromPoint` 取到卡片自己。
+- **原第 206、207 条复核关闭**：两处修复已在 PR #200（`33c9777`）上 master（落脚线桌面档与主题 dy 重调、`[data-fx="off"] #bg > img` 隐藏原版图），条目当时没有销。本轮真实 Chromium 逐项验证：1672×941 原版/黑曜/余烬各开、关动画，静态精灵图底精确落在场地的 353/244、动画开着时舞台在同一条线上，主题下精灵站在场景光环上、名牌随行，横屏关动画精灵与名牌一致，主题关动画房间中央不再露出原版场地图。
+- **验收：** 分组门禁 `lib` 187/187、`desktop` 451/451、`web` 305/305、`tools` 201 过 + 3 预期跳过全绿；`tools/check_docs.py` 0 断链；新增回归 6 条。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 18、97、98、128、129 条（206、207 一并复核关闭），清单 20 → 13 条、总览与正文一一对应；[`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md) 第 4.4 节与第 11.2 节的表、第 11.7 节按新规则改写。
+
 ### #214 — Online tier matchmaking and waiting-room disconnect fix (pending issues 89, 163)
 
 - **分级顺序与线协议扩展（原第 89 条）**：`data/teams.py` 定义分级序 `TIER_ORDER = ('uu', 'ou', 'ubers')` 与 `TIER_RANK`（`uu < ou < ubers`）、`can_play_in_tier`、`allowed_match_tiers` 与中英文越级提示 `tier_mismatch_notice`；`ui/setup_choices.py` 与 `web/net.js` 的 `TeamChoice` 新增 `match_tier`、`effective_team_tier()`、`effective_match_tier()`、`with_match_tier()`、`parse_team_wire()`。同分级保持既有线格式不变（`PRESET|392`、`RANDOM|uu`、`TEXT|uu|<b64>`、`RANDOM`），仅在跨级挑战高分级时追加可选后缀 `|<match_tier>`（如 `PRESET|392|ou`、`RANDOM|uu|ubers`、`TEXT|uu|<b64>|ou`），高分级降级在严格模式与 `team_wire_problem` 一律拦截；`net/protocol.py` 的 `REASONS` 新增 `'tier'` 并支持 `refused(reason, user, detail)`。
