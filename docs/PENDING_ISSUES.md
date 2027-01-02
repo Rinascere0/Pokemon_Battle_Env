@@ -35,8 +35,6 @@
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
-| 116 | 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价 | AI | 472 套（按 500 套数，带命中率不到 100 % 的攻击招式的） |
-| 117 | 旧 AI 把一击必杀的招按对方整条 HP 评分，不看它只有三成命中 | AI | 无（按 500 套数） |
 | 118 | 对战窗口在一方输了、对局还没发 End 的时候就放开 Replay 和 Rematch：开着动画时最后一个节拍还在放就能点 | 工程 | — |
 | 120 | `tests/test_ui_lobby.py` 的"两个大厅在服务器上相遇"那条用例偶发失败：`[7, 5] != [6, 6]` | 工程 | — |
 | 121 | 全量测试跑完之后进程偶尔不自己退出（三遍里见到一遍） | 工程 | — |
@@ -92,14 +90,6 @@
 
 ## 三、AI
 
-### 107. 用 U-turn 的宝可梦自己的逃出包带被对方的追打触发时，这一回合它这一方换两次
-
-- 症状：带着逃出包带的宝可梦用 U-turn（Volt Switch 同），对方后手的追打（Pursuit）打中它、触发了逃出包带：逃出包带把它换下场，替补上来之后 U-turn 自己的换人又把替补换下去，这一方一回合连换两次。
-- 位置：`engine/turn.py` 的 `TurnFlow`：追打后面那一处换人算作 U-turn 使用者自己的（`UsersOwn`），和逃出包带的那一处各问一次。
-- 规则：没有核实到。神奇宝贝百科（英文版）的 U-turn 和逃出包带条目只写了另一种情形：U-turn、Volt Switch 打中带逃出包带的一方并触发它时，出招的一方不换——这一种引擎是对的。出招的一方自己带着逃出包带、又被对方的招触发时换几次，没有查到依据。
-- 影响：带逃出包带又会 U-turn、Volt Switch 的宝可梦，碰上后手用它打一番的对手。2026-12-01 的 500 套预置队伍里带逃出包带的有 3 套。
-- 验证：2026-12-02 在架构重构的分支 `refactor/emergency-exit-request` 上用探针看过（Crobat 带逃出包带用 U-turn，对面 Golisopod 带生命宝珠、血量刚好在一半之上，用追打）：战报是逃出包带、换人，接着又一次换人。架构重构阶段 2c 的变异检查里撤销这一处归属的那一项，在录下来的对局里没有可观察的效果。核实规则之前没有动。
-
 ### 123. 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍
 
 - 症状：`TurnFlow.clone()` 复制一局真实的对局照形状复制，很快；复制一个策略 AI 的假设对局要 151 微秒，模拟层自己复制同一个对局（`clone_env` 加两个 `clone_player`）只要 43 微秒。带第二眼的 Genius 一个决策要做 250–640 次复制。
@@ -145,15 +135,6 @@
 - 验证：读代码。
 - 进展（2026-12-10，重构阶段 4g，PR #89）：这一条原来有三样。打印没有了：客户端和服务器都不再打印带口令的帧（`tests/test_server.py`、`tests/test_server_session.py`、`tests/test_ui_lobby.py` 里有用例）。对局线程没有异常兜底那两样在 4c、4d、4e（PR #80、#82、#83）里没有了，线程版的对局已经删除。明文传输这一样留着。
 
-### 80. 中止对局的采集汇总可能误报标签与动作轨迹不对齐
-
-- 症状：Alpha 自对弈 2000 局中有 9 局因非法动作中止，其中 4 局被汇总为 `Records whose labels do not line up with their trace`。正常结束对局没有这项问题，修复训练挂起前后结果相同。
-- 位置：`ai/neural/collect.py` 的 `labels_line_up` 与 `summarize`，以及 `ai/neural/record.py` 的动作标签记录时点。
-- 影响：中止对局中的待执行动作可能已有标签，但未进入成功执行的轨迹；汇总未区分中止与正常对局。不影响本轮 PPO 或教师训练，因为中止对局不用于训练。
-- 建议：核对中止时最后一个动作的记录约定，再决定调整标签记录还是汇总口径。
-- 验证：`python ai/neural/collect.py --seats AlphaPlayer,AlphaPlayer --games 2000 --seed 2026 --workers 4 --check 0`，2026-11-29 得到 4 条不对齐，均为 `aborted`；例如队伍 42、40，种子 83791096。
-- 连带（2026-11-30）：旧 AI 被锁招时交出非法动作的问题修复之后，同一条命令得到 0 局中止，不再出现不对齐的记录，上面的现象不能再用它复现。这一条本身没有处理，要复现得另造中止对局。
-
 ### 81. Smart 教师采集的长进程池可能停滞
 
 - 症状：本轮 `SmartPlayer,SmartPlayer` 采集 750 局，16 worker 在 416 局停滞，保留结果改成 8 worker 续跑后在 628 局再次停滞；工作进程均处于等待状态，文件数分钟不更新。没有结果线程退出的 traceback，不能认定与已修复的 `Aborted` 序列化异常同因。
@@ -161,15 +142,6 @@
 - 影响：本轮教师采集需要重启。PPO 两组均正常跑完 200 轮。改为每批 32 局、8 worker、90 秒截止并释放进程池后，完成剩余对局，抽查重放 20/20 一致。
 - 建议：为长期采集提供分批进程池和超时恢复，并在复现环境中记录工作进程退出码和 Python 堆栈，继续定位根因。
 - 验证：2026-11-29，`python ai/neural/collect.py --seats SmartPlayer,SmartPlayer --games 750 --workers 16 --seed 20261129 --save <独立新文件> --check 20`；保留同一文件，用 `--workers 8` 续跑。记录分别在 416 和 628 局停止增长。此问题未证明每次必现。
-
-### 87. 外观形态的名字读不进来（Florges-White 这类）
-
-- 症状：队伍文本里写 `Florges-White`、`Vivillon-Meadow`、`Deerling-Summer` 这种只差外观的形态时，整支队伍读不进来：`TeamParseError: 构建宝可梦失败: 'florgeswhite'`。凡是经 `data/teams.py` 的 `parse_team_sheet` 读的队伍都会遇到（预置队伍，以及训练环境里直接给的队伍文本）；Showdown 的导出里，这些形态的名字是带后缀的。
-- 位置：`main/pokemon.py` 的 `Pokemon.__init__` 用名字（去掉空格和连字符、转小写）查 `data/pokedex.py`；图鉴把这些名字列在本体条目的 `cosmeticFormes` 字段里，没有自己的条目。27 个物种共列了 105 个这样的名字（Unown 的 27 种写法、Vivillon 的 17 种花纹、Furfrou、Alcremie、Minior、Flabébé 一家、四季的 Deerling 和 Sawsbuck 等）；Gastrodon-East 是补过条目的例外。
-- 规则：外观形态和本体的能力、特性、属性完全相同，只是样子不同。
-- 影响：预置队伍里没有。UU 的 430 号在源数据里写的是 `Florges-White`，导入时按本体写成了 `Florges`（`tests/test_read_team.py` 有一条测试守着）。
-- 建议：读队伍时把 `cosmeticFormes` 里的名字换成本体，像剥昵称那样放在 `normalize_team_text` 里；或者给每个外观形态补一条和本体相同的条目。
-- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。`parse_team_sheet` 读一只 `Florges-White @ Leftovers`（Flower Veil，4 个招式，其余用 Magikarp 补满），抛上面的错；改成 `Florges` 就能读。
 
 ### 89. 联机时服务器不按分级配对，先到先配
 
@@ -321,18 +293,6 @@
 - 级别：P3。
 - 来源：待确认。用例是等价工具（阶段 2）带进来的。2026-12-05 修 #67 跑全量时见到的；那次改动没有碰等价工具和引擎，是不是它让进程里地址的分配变了才撞上的，没有查出来。
 
-### 144. Burn Up 用掉火属性以后战报里没有这一句：`remove_type` 事件没有对应的措辞
-
-- 症状：一只宝可梦用了 Burn Up，它的火属性被用掉，战报里不说这件事（这一条事件是一行空的）。
-- 位置：`engine/mon.py` 的 `change_type` 在 `add=-1` 时报 `remove_type`（`main/utils.py` 里 Burn Up 调它，是唯一去掉属性的地方）。`session/log.py` 的 `BattleLog.translate` 第 210 行和第 213 行都是 `elif event == 'add_type':`：第二支（`'was removed ' + val + ' types!'`）永远走不到，`remove_type` 一支也没有。没有措辞的事件 `translate` 返回空串，照样记进战报、发出去。
-- 规则：—（战报少一句，不是对局的问题：`change_type` 确实把属性去掉了）。
-- 影响：只有 Burn Up。502 个预置队伍文件里没有带它的；自己放进 `team/` 的队伍里有才会见到。
-- 连带：第 143 条。
-- 建议：第 213 行的那一支改成 `remove_type`，文字改顺（"lost its Fire type!" 之类）；加一条用例守住 Burn Up 的这一句。
-- 验证：2026-12-07 在 `2fb11e3` 上问 `translate`：`remove_type`、`val` 为 `'Fire'`，得到 `''`；`translate` 的源码里名字是 `add_type` 的分支有 2 支，`remove_type` 有 0 支。整局里用一次 Burn Up 是读代码，没有跑。
-- 级别：P3。
-- 来源：历史遗留。2026-12-07 记第 143 条时读同一个函数见到，没有修。
-
 ### 157. 交答顺序影响结算顺序，确定性依赖线程调度
 
 - 症状：同样的队伍、种子和动作，两个座位的答案到达的先后变了，对局就变了。首发谁先出场跟着到达的次序；双方速度相同的时候谁先出手也跟着变——同速时抽的那个随机数是"这份按答案次序排的列表里的位置"，同一次抽取，次序一换，落到的座位就换。
@@ -380,29 +340,6 @@
 - 级别：P3。
 - 来源：历史遗留。2026-12-08 另一个会话复核阶段 4 的方案时发现（方案 3.2 节原打算让会话按座位号交、又要求消息流逐条相同）；方案已按用户当天的决定修订，程序没有修。
 - 进展（2026-12-09，重构阶段 4e，PR #83）：位置里 `session/game.py` 的 `Game._asked`、`Game.append_move` 随线程版对局删除；按到达的次序收答案的换成了 `session/session.py` 的 `Session._answers`（它把答案按到达的次序交给 `Battle.step`），`engine/battle.py`、`engine/turn.py`、`main/utils.py` 三处和验证命令照旧。会话上两个电脑座位按座位号依次交（4c 声明的差异），两个座位的人仍是谁先点谁先交。
-
-### 158. 连打几局时，第二局起选首发那一问带着上一局打到的回合数
-
-- 症状：一个 `Game` 连打几局（`game_nums` 大于 1：终端菜单的 0，`Game.run()` 默认 10 局）时，第二局起，选首发那一问发出去的状态里 `round` 不是 0，是上一局打到的回合数——上一局打到第 10 回合，第二局选首发的这一问就是 10。首发交上来之后 `TurnFlow.submit` 把 `Round` 置成 1，之后照常。
-- 位置：`session/game.py` 的 `Game.mainloop`（每局开头重置 `log_text`、`ended_outside`、`env` 和这一局的动作，没有 `Round`）；`engine/env.py` 的 `Env.reset`（不动 `game.Round`）。对照 `ai/neural/env.py` 的 `BattleEnv.reset`（`game.Round = 0`）。阶段 4 的会话（`session/session.py` 的 `Session._game`）照 `mainloop` 的次序，也没有归零。
-- 规则：—（对局驱动）。
-- 影响：今天只有终端的 AI 对 AI 在一个 `Game` 上连打几局，没有界面读这个状态；桌面和网页的重赛都是新建一个 `Game`。窗口是按 `state['round']` 显示回合数的（`ui/battle_window.py` 的 `update`），真有一个 `Game` 连打的两局送到窗口去，第二局选首发时窗口会先显示上一局的回合数。记录也受影响：一个会话连打的几局和单独打的同一局逐点比，第二局起第一个决策点的 `round` 不同（别的都相同）。
-- 建议：每局开头把 `Round` 归零（会话里是一行）。它改的是连打时第二局起第一条消息里的一个数，要事先声明；现在没有连打的记录，不用重录。
-- 验证：2026-12-08 在 `80bf7bf` 上读代码，并用会话连打三局（`short_game`、`u_turn`、`hazard_faint`）和单独打的逐局比：第二局的首发那一问带着 10，第三局带着 28，其余相同。在仓库根目录运行 `python -m unittest tests.test_session.SeveralGames`（用例里守着"只差这一处"）。
-- 级别：P3。
-- 来源：历史遗留（`game_nums` 连打是项目原有的）。2026-12-08 做阶段 4 的第二批 4b、写连打几局的用例时见到，没有修。
-- 进展（2026-12-09，重构阶段 4e，PR #83）：`Game.mainloop` 删除；会话的 `Session._game` 照旧不归零，症状和验证命令都不变，没有修。
-
-### 165. `app/web_server.py` 说它只用标准库，导入它却要有 PyQt5
-
-- 症状：没装 PyQt5 的机器上 `python serve.py` 起不来（`ModuleNotFoundError: No module named 'PyQt5'`），而这个模块的说明和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节都写"服务器那一侧只用标准库"。
-- 位置：`app/web_server.py` 顶上的 `from ui.dialogs.team_browser import TAGS, load_presets`。`ui/dialogs/team_browser.py` 顶上导入 `PyQt5.QtCore`、`QtGui`、`QtWidgets`（预置队伍的浏览器控件），服务器只用它那两个不碰 Qt 的函数（`TAGS` 和 `load_presets`）。
-- 规则：—（服务器的依赖）。
-- 影响：服务器多依赖一个它用不到的界面库，文档和事实不一致；装了 PyQt5 的机器上（包括这台开发机）没有任何影响。
-- 建议：把 `TAGS` 和 `load_presets` 挪到一个不导入 Qt 的模块里（浏览器控件也从那里取），或者在服务器里到用时才导入；改完对着代码把"只用标准库"那两句核一遍。
-- 验证：2026-12-09 读代码；在 Python 3.12.3 上拦掉 `PyQt5` 的导入以后 `import app.web_server` 报 `ImportError`，放开以后正常。
-- 级别：P3。
-- 来源：#29（2026-12-02）把重建的设置对话框移植到网页时带进来的。2026-12-09 做 PokeShark 阶段 W 的 W2（服务器的 `/api/config` 多读 `ui/games.py`）时见到，不在那个阶段的范围里，没有修。
 
 ### 163. 联机：一个人在等对手的时候离开，之后来的两个客户端各等各的，碰不上
 

@@ -20,12 +20,14 @@ import random
 import sys
 import types
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from ai.neural import DECIDED, IN_TURN, LEAD, REPLACE, TIMEOUT, TURN      # noqa: E402
+from ai.neural.env import Aborted, BattleEnv
 from ai.neural.record import (action_of_label, load_records, play_quietly, replay_labels, scored_actions,  # noqa
                             trace_from_json, trace_to_json)
 
@@ -346,6 +348,79 @@ class WhatTheAiThought(unittest.TestCase):
         self.assertTrue(values, 'no decision with options')
         self.assertTrue(all(isinstance(v, float) and v == v for v in values), values[:5])     # numbers, never NaN
         self.assertLess(max(abs(v) for v in values), 100, values[:5])     # a fraction of a Pokemon or two
+
+
+class AbortedGameLabelsLineUp(unittest.TestCase):
+    """Pending issue 80: an aborted game's rejected or unexecuted decision never reaches
+    ``trace``, so ``labels`` must not record it either -- ``labels_line_up`` stays True and
+    ``summarize`` does not report false label/trace mismatches."""
+
+    def test_aborted_during_turn_ask_and_during_step_keep_labels_aligned(self):
+        from ai.neural import record as rec_mod
+        from ai.neural.collect import labels_line_up, summarize
+        from engine.ids import ActionType
+
+        # Path 1: seat 0 answers lead, seat 1 returns invalid action -> Aborted(1) inside ask
+        orig_builtin = rec_mod.builtin_action
+
+        def bad_on_seat1_lead(env, player):
+            if env.kind == 'lead' and player.pid == 1:
+                raise rec_mod.Aborted(1)
+            return orig_builtin(env, player)
+
+        with mock.patch.object(rec_mod, 'builtin_action', bad_on_seat1_lead):
+            r1 = play_quietly(('RandomPlayer', 'RandomPlayer', 11, 1, 2, None))
+        self.assertEqual((r1['outcome'], r1['aborted_by']), ('aborted', 1))
+        self.assertTrue(labels_line_up(r1), (r1['trace'], r1['labels']))
+        self.assertNotIn('do not line up', summarize([r1], 0.1))
+
+        # Path 2: both seats pass ask, seat 1 hands in an unmasked action refused by Battle.step
+        def bad_on_turn_step(env, player):
+            if env.kind == 'turn' and player.pid == 1:
+                pivot = player.get_pivot()
+                return {'type': ActionType.Common, 'item': pivot.move_infos[0]}   # valid dict shape
+            return orig_builtin(env, player)
+
+        orig_prepare = BattleEnv._prepare
+
+        def reject_seat1_turn(self, pid, action):
+            if self.kind == 'turn' and pid == 1:
+                self._refused(pid)                                  # Battle.step refuses -> Aborted(1)
+            return orig_prepare(self, pid, action)
+
+        with mock.patch.object(rec_mod, 'builtin_action', bad_on_turn_step), \
+                mock.patch.object(BattleEnv, '_prepare', reject_seat1_turn):
+            r2 = play_quietly(('RandomPlayer', 'RandomPlayer', 12, 1, 2, None))
+        self.assertEqual((r2['outcome'], r2['aborted_by']), ('aborted', 1))
+        self.assertTrue(labels_line_up(r2), (r2['trace'], r2['labels']))
+        self.assertEqual(len(r2['labels'][0]), len(r2['labels'][1]))
+        self.assertNotIn('do not line up', summarize([r2], 0.1))
+
+        # Path 3: mid-turn forced switch aborts AFTER the turn actions already entered trace
+        roar_team = '\n\n'.join([
+            'Garchomp @ Leftovers\nAbility: Rough Skin\nEVs: 252 Atk\nJolly Nature\n'
+            '- U-turn\n- Earthquake\n- Protect\n- Rest'
+        ] * 6)
+        fodder_team = '\n\n'.join([
+            'Magikarp @ Leftovers\nAbility: Swift Swim\nEVs: 252 HP\nAdamant Nature\n'
+            '- Splash\n- Tackle\n- Flail\n- Bubble'
+        ] * 6)
+        orig_in_turn = rec_mod.builtin_in_turn
+
+        def uturn_on_turn1(env, player):
+            if env.kind == 'turn' and player.pid == 0:
+                return {'type': ActionType.Common, 'item': player.get_pivot().move_infos[0]}   # U-turn
+            return orig_builtin(env, player)
+
+        # Path 3: builtin_in_turn returns None (built-in abort) AFTER turn 1 actions already entered trace
+        with mock.patch.object(rec_mod, 'builtin_action', uturn_on_turn1), \
+                mock.patch.object(rec_mod, 'builtin_in_turn', lambda env, pid: None):
+            r3 = play_quietly(('RandomPlayer', 'RandomPlayer', 12, roar_team, fodder_team, None))
+        self.assertEqual((r3['outcome'], r3['aborted_by']), ('aborted', 0))
+        self.assertTrue(labels_line_up(r3), (r3['trace'], r3['labels']))
+        # Turn 1's actions DID enter trace and labels, while the refused in_turn switch entered neither
+        self.assertTrue(any(code == 1 for code, _, _ in r3['trace']))
+        self.assertTrue(any(kind == 1 for kind, _, _, _ in r3['labels'][0]))
 
 
 if __name__ == '__main__':
