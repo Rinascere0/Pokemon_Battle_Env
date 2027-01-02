@@ -167,7 +167,9 @@ class MoveFrame(_Frame):
 
 class PursuitTail(_Frame):
     """U-turn and the like: the foe's Pursuit (a move of its own) stopped for a switch.  Once it
-    is over the user gives way, as it would have right away."""
+    is over the user gives way, as it would have right away -- unless the user has already left
+    the field (its own Eject Button triggered on Pursuit's hit, pending issue 107: U-turn used to
+    switch its side a second time)."""
     __slots__ = ('user', 'target', 'after', 'baton')
 
     def __init__(self, user, target, after, baton=False):
@@ -178,6 +180,8 @@ class PursuitTail(_Frame):
             # The move is over and the user is replaced: what comes in (Intimidate, Trace) and
             # the player choosing it must meet the foe's real ability, not the one Mold Breaker ignored
             self.target.ability = queries.ability_in_force(self.target, env=self.after.env)
+            if self.after.players[self.user.pid].get_pivot() is not self.user:
+                return None                 # Eject Button already replaced the user on Pursuit's hit
             return (BatonPass if self.baton else UsersOwn)(self.user.pid, self.after)
         return None
 
