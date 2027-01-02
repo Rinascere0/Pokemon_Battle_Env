@@ -194,6 +194,8 @@ class ArtTests(unittest.TestCase):
     def test_a_species_has_its_sprite_and_a_form_without_one_has_its_species(self):
         self.assertTrue(team_art.sprite_path('Landorus-Therian').endswith(os.path.join('pkm', 'landorus-therian.gif')))
         self.assertTrue(team_art.sprite_path('Gastrodon-East').endswith(os.path.join('pkm', 'gastrodon.gif')))
+        # two segments less (Pichu-Spiky: nothing; Pichu: there): the walk keeps going (18)
+        self.assertTrue(team_art.sprite_path('Pichu-Spiky-eared').endswith(os.path.join('pkm', 'pichu.gif')))
         self.assertIsNone(team_art.sprite_path('Not a Pokemon'))
 
     def test_a_sprite_is_read_once_at_its_own_size(self):
@@ -221,7 +223,13 @@ class ArtTests(unittest.TestCase):
         east = team_art.mini_icon('Gastrodon-East')     # a form without an icon of its own gets its species'
         self.assertIsNotNone(east)
         self.assertTrue(east.toImage().pixelColor(1, 1) == gastrodon.toImage().pixelColor(1, 1))
-        self.assertIsNone(team_art.mini_icon('Mr. Mime'))   # mrmime.png is a 404 page in the zip (98)
+        # a form the zip has no icon of anywhere: none (98); and Pichu-Spiky-eared walks back to
+        # Pichu's -- its own entry, where the zip has one, is that same picture
+        self.assertIsNone(team_art.mini_icon('MissingNo.'))
+        pichu = team_art.mini_icon('Pichu')
+        spiky = team_art.mini_icon('Pichu-Spiky-eared')
+        self.assertIsNotNone(spiky)
+        self.assertTrue(spiky.toImage().pixelColor(1, 1) == pichu.toImage().pixelColor(1, 1))
 
     def test_a_placeholder_is_transparent_but_not_blank(self):
         placeholder = team_art.placeholder(56)

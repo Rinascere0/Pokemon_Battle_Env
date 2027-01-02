@@ -285,6 +285,22 @@ process.stdout.write(JSON.stringify(out));""" % (json.dumps(users), json.dumps(u
         self.assertEqual((home.mirror, home.at(128, 224, 2), home.at(384, 96, 1), home.at(384, 146, 3), home.at(138, 217, 3),
                           home.at(0, 0, 4), home.at(96, 188, 3), home.at(384, 96, 3, -2), home.at(128, 96, 3, -1)),
                          (False, (200, 200), (200, 200), (456, 122), (210, 193), (0, 0), (168, 164), (200, 200), (200, 72)))
+        # the distances are the clip's own at the field's size (pending issue 129): the same home, the screen
+        # of a 598 x 368 field
+        kx, ky = 598 / 512, 368 / 384
+        big = plan.mapper((210, 265), (210, 265), True, lambda x, y: (x * 598 / 512, y * 368 / 384))
+        self.assertEqual((big.at(384, 146, 3), big.at(384, 96, 3, -2)),
+                         ((210 + 256 * kx, 265 - 78 * ky), (210, 265)))
+        # the line run backwards (pending issue 128): a picture made for one Pokémon's place keeps its
+        # distance from that Pokémon's own place, at the field's size, and is not flipped -- a flame drawn
+        # under the target stays under it; the pictures between the two ride the line and are mirrored
+        rev = plan.mapper((433, 156), (222, 277), False, lambda x, y: (x * 598 / 512, y * 368 / 384))
+        self.assertTrue(rev.mirror)
+        sx, sy = (222 - 433) / 256, (277 - 156) / -128
+        self.assertEqual(rev.at(384, 60, 1), (222 + 0 * kx, 277 - 36 * ky))       # the target's: over its head
+        self.assertEqual(rev.at(128, 250, 2), (433 + 0 * kx, 156 + 26 * ky))      # the user's: below it
+        self.assertEqual(rev.at(256, 192, 3), (433 + 128 * sx, 156 - 32 * sy))    # between the two: on the line
+        self.assertEqual(rev.at(384, 96, 3, -2), (222, 277))                      # the target's Pokémon cel, clamped on neither axis: its own place
 
     def test_the_clamped_line_leaves_the_target_on_its_place(self):
         """On a phone the two centres stand in a column: the clip's line keeps some length by the clamp, but the

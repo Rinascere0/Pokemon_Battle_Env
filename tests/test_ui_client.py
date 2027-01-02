@@ -636,6 +636,44 @@ class IconExtractionTests(unittest.TestCase):
                 self.assertFalse(os.path.isdir(root + 'icon'))
 
 
+class SpriteFallbackTests(unittest.TestCase):
+    """A form without a sprite of its own is shown its species', one hyphen segment less at a
+    time (Necrozma-Dawn-Wings: Necrozma-Dawn, then Necrozma) -- and a file that holds no GIF
+    (the assets once kept 404 pages, pending issues 18 and 98) counts as missing, so the
+    species' sprite shows instead of a blank.  Stood in by a stubbed ``_is_gif``, so the assets'
+    own state does not matter."""
+
+    GIFS = {'back/necrozma.gif', 'pikachu.gif'}
+
+    def _stub(self):
+        return lambda file_name: file_name.replace(client_ui.pkm_path, '') in self.GIFS
+
+    def test_a_form_walks_back_one_hyphen_segment_at_a_time(self):
+        with patch.object(client_ui, '_is_gif', self._stub()):
+            # the window's pivots: back sprites too
+            self.assertEqual(client_ui.Client_UI._sprite_file(None, 'Necrozma-Dawn-Wings', True),
+                             ('necrozma.gif', client_ui.pkm_path + 'back/necrozma.gif'))
+            self.assertEqual(client_ui.Client_UI._sprite_file(None, 'Necrozma-Dawn-Wings', False),
+                             ('necrozma.gif', client_ui.pkm_path + 'necrozma.gif'))
+            # a name the stubbed assets have nothing of: the species of the species is itself
+            self.assertEqual(client_ui.Client_UI._sprite_file(None, 'Nothing-Much-Still', False),
+                             ('nothing.gif', client_ui.pkm_path + 'nothing.gif'))
+            # the thumbnail rows take the same walk
+            self.assertTrue(client_ui._mini_sprite('Necrozma-Dawn-Wings', None)
+                            .endswith('pkm' + os.sep + 'necrozma.gif'))
+            self.assertTrue(client_ui._mini_sprite('Pikachu-Rock-Star', None)
+                            .endswith('pkm' + os.sep + 'pikachu.gif'))
+            self.assertTrue(client_ui._mini_sprite(None, 'pikachu.gif').endswith('pikachu.gif'))
+
+    def test_a_file_that_is_no_gif_counts_as_missing(self):
+        stub = lambda file_name: False               # nothing on disk is a GIF: nothing exists
+        with patch.object(client_ui, '_is_gif', stub):
+            self.assertEqual(client_ui.Client_UI._sprite_file(None, 'Pikachu', False),
+                             ('pikachu.gif', client_ui.pkm_path + 'pikachu.gif'))   # the name stands, as 'none.gif' does
+            self.assertEqual(client_ui._mini_sprite(None, 'pikachu.gif'),
+                             client_ui.pkm_path + 'pikachu.gif')
+
+
 class BackdropTests(unittest.TestCase):
     """A new battle window draws its field backdrop from resource/assets/bg/ at random,
     falling back to the single bg.png of the older assets when the folder has none."""

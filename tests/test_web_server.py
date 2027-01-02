@@ -750,6 +750,44 @@ class PageTests(unittest.TestCase):
             status, headers, data = _http(self.port, '/' + self.web.icon_url(name))
             self.assertEqual((status, headers['content-type'], data.startswith(b'\x89PNG')), (200, 'image/png', True), name)
 
+    def test_what_is_served_of_a_sprite_is_always_a_real_gif(self):
+        """/assets/pkm never serves a file that is no GIF: where the assets keep a 404 page
+        (a stale checkout), the species' sprite is served under the form's name instead."""
+        for name, prefix in (('basculin-blue-striped.gif', ('pkm', 'back')),
+                             ('basculin.gif', ('pkm', 'back')), ('pichu-spiky-eared.gif', ('pkm',))):
+            status, headers, body = _http(self.port, '/assets/' + '/'.join(prefix + (name,)))
+            if status != 200:
+                continue                              # the checkout holds neither file: the 404 is right
+            self.assertEqual(headers['content-type'], 'image/gif', name)
+            self.assertIn(body[:6], (b'GIF87a', b'GIF89a'), name)
+            try:
+                with open(os.path.join(ROOT, 'resource', 'assets', *prefix, name), 'rb') as f:
+                    own = f.read()
+            except OSError:
+                own = b''                             # the checkout holds no file of its own at all
+            if own[:6] in (b'GIF87a', b'GIF89a'):
+                self.assertEqual(body, own, name)     # its own file, whatever it is, is what is served
+            else:                                     # no file, or a 404 page: the species' sprite under the form's name
+                stem = name.rpartition('.')[0]
+                while '-' in stem:
+                    stem = stem.rsplit('-', 1)[0]
+                    try:
+                        with open(os.path.join(ROOT, 'resource', 'assets', *prefix, stem + '.gif'), 'rb') as f:
+                            fallen = f.read()
+                    except OSError:
+                        continue
+                    if fallen[:6] in (b'GIF87a', b'GIF89a'):
+                        self.assertEqual(body, fallen, name)
+                        break
+
+    def test_an_icon_entry_that_is_no_picture_is_never_served(self):
+        """The zip of the assets once kept 404 pages inside (pending issue 98); the address of
+        what is not a picture is None, and /assets/icon answers 404 rather than the page."""
+        self.assertIsNone(self.web.icon_url('MissingNo.'))       # no icon anywhere: none is named
+        status, headers, body = _http(self.port, '/assets/icon/missingno.png')
+        self.assertEqual(status, 404)
+        self.assertNotEqual(body[:5], b'<html')
+
     def test_the_tables_the_page_starts_from(self):
         from data.moves import Moves
 
@@ -1359,6 +1397,22 @@ class ArtAddressTests(unittest.TestCase):
         self.assertEqual(self.web.icon_url('Gastrodon-East'), 'assets/icon/gastrodon.png')
         self.assertIsNone(self.web.icon_url('Mr. Mime'))       # mrmime.png is a 404 page in the zip
         self.assertIsNone(self.web.icon_url('Mime Jr.'))
+
+    def test_a_form_walks_back_one_hyphen_segment_at_a_time(self):
+        """A form without art of its own gets its species' -- one hyphen segment less at a time
+        (Necrozma-Dawn-Wings: Necrozma-Dawn, then Necrozma), and a file that holds no GIF counts
+        as missing (the assets once kept 404 pages, pending issues 18 and 98).  Stood in by a
+        stubbed ``_sprite_is_gif``, so the assets' own state does not matter."""
+        import app.web_server as W
+        gifs = {'pichu.gif', 'pikachu.gif'}
+        with patch.object(W, '_sprite_is_gif', lambda prefix, name: name in gifs):
+            self.assertEqual(W._sprite_file_of('Pichu-Spiky-eared'), 'pichu.gif')     # two segments less
+            self.assertEqual(W._sprite_file_of('Pikachu-Rock-Star'), 'pikachu.gif')   # its own is not a GIF
+            self.assertIsNone(W._sprite_file_of('Nothing-Much-Still'))
+        with patch.object(W, '_icon_is_picture', lambda key: key in ('pikachu', 'toxtricitylowkey')):
+            self.assertEqual(W._icon_file_of('Pikachu-Rock-Star'), 'pikachu.png')     # two segments less
+            self.assertEqual(W._icon_file_of('Toxtricity-Low-Key-Gmax'), 'toxtricitylowkey.png')
+            self.assertIsNone(W._icon_file_of('Nothing-Much-Still'))
 
     def test_it_is_what_the_desktop_dialog_shows(self):
         try:

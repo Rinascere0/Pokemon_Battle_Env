@@ -457,7 +457,9 @@ class Stage(QWidget):
         z = plan.layer(cel[plan.PRIORITY], cel[plan.FOCUS], sides.get(run['map'].user), sides.get(run['map'].target))
         zoom_x, zoom_y = plan.effect_scale(self.w) * cel[plan.ZOOMX] / 100, plan.effect_scale(self.w) * cel[plan.ZOOMY] / 100
         angle = cel[plan.ANGLE]
-        mirror = bool(cel[plan.MIRROR]) != run['map'].mirror
+        # only the pictures between the two Pokémon follow the line the other way (issue 128): one made
+        # for a Pokémon's place was drawn to be seen as it is, whichever way the line runs
+        mirror = bool(cel[plan.MIRROR]) != (run['map'].mirror and cel[plan.FOCUS] == 3)
         alpha = cel[plan.OPACITY] / 255 * (run.get('faint') or 1)
         blend = cel[plan.BLEND]
         off_x, off_y = cell.left - plan.CELL / 2, cell.top - plan.CELL / 2

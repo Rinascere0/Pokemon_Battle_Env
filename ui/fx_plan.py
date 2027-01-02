@@ -390,18 +390,35 @@ def _identity(x, y):
 
 
 def mapper(user, target, home, screen=None):
-    """``user`` and ``target`` are where the two Pokémon stand (their centres).  With ``home`` one Pokémon is both
-    the user and the target (a common animation, a move made on the user itself) every cel keeps its distance from
-    the slot it was made for: a Pokémon's cel (``pattern`` -1 the user's, -2 the target's) from its own slot, a
-    picture focused on the target from the target's and any other from the user's (what was made for "the two of
-    them" lies by the user too: a glow drawn on it is shown there, not a screen away)."""
+    """``user`` and ``target`` are where the two Pokémon stand (their centres); ``screen(x, y)`` is where a
+    point of the clip's own 512 x 384 screen lies on the field.  With ``home`` one Pokémon is both the user
+    and the target (a common animation, a move made on the user itself) every cel keeps its distance from the
+    slot it was made for: a Pokémon's cel (``pattern`` -1 the user's, -2 the target's) from its own slot, a
+    picture focused on the target from the target's and any other from the user's (what was made for "the two
+    of them" lies by the user too: a glow drawn on it is shown there, not a screen away).  The distance is the
+    clip's own, shown at the field's size (``screen`` says the ratio, pending issue 129: the offsets used to
+    keep the clip's pixels whatever the field's size, and scattered past the Pokémon on a phone).
+    Without ``home`` the clip's line is laid from the user's slot to the target's, reversed when the target
+    stands to the user's left (``mirror``: the pictures between the two are mirrored then).  The two Pokémon
+    the clip poses ride the line; a picture focused on one Pokémon alone (focus 1 and 2) keeps its distance
+    from that Pokémon's own place at the field's size, never flipped -- Essentials lays those out by the slot
+    they were made for, and a flame drawn under the target stays under it however the line runs (pending
+    issue 128: fitting the line to a reversed pair of places turned those offsets upside down); the pictures
+    between the two (focus 3) ride the line, as before."""
     screen = screen or _identity
+    zero = screen(0, 0)
+
+    def spread(x, y):
+        """The clip offset (x, y) at the field's size."""
+        return (screen(x, y)[0] - zero[0], screen(x, y)[1] - zero[1])
+
     if home:
         def at(x, y, focus, pattern=None):
-            frm = (USER if pattern == -1 else TARGET) if pattern is not None and pattern < 0 else (TARGET if focus == 1 else USER)
             if focus == 4:
                 return screen(x, y)
-            return (x + user[0] - frm[0], y + user[1] - frm[1])
+            frm = (USER if pattern == -1 else TARGET) if pattern is not None and pattern < 0 else (TARGET if focus == 1 else USER)
+            ox, oy = spread(x - frm[0], y - frm[1])
+            return (user[0] + ox, user[1] + oy)
         return Mapping(False, at, screen)
     # one above the other rather than side by side: the line keeps some length, or the screen of the clip would
     # fold up.  Where an axis is clamped, the line no longer ends at the target's own place; there the target's
@@ -415,12 +432,17 @@ def mapper(user, target, home, screen=None):
     def at(x, y, focus, pattern=None):                  # ``pattern``: of a Pokémon's cel, which slot is its own (a home play alone)
         if focus == 4:
             return screen(x, y)
+        if pattern is None and focus in (1, 2):         # a picture made for one Pokémon's place: by that place,
+            slot = TARGET if focus == 1 else USER       # at the field's size, whichever way the line runs
+            place = target if focus == 1 else user
+            ox, oy = spread(x - slot[0], y - slot[1])
+            return (place[0] + ox, place[1] + oy)
         px, py = user[0] + (x - USER[0]) * sx, user[1] + (y - USER[1]) * sy
         if pattern == -2:
             if x_clamped:
-                px = x + target[0] - TARGET[0]
+                px = target[0] + spread(x - TARGET[0], 0)[0]
             if y_clamped:
-                py = y + target[1] - TARGET[1]
+                py = target[1] + spread(0, y - TARGET[1])[1]
         return (px, py)
     return Mapping(sx < 0, at, screen)
 
