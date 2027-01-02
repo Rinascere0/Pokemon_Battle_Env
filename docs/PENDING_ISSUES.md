@@ -25,7 +25,6 @@
 | 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
 | 87 | 外观形态的名字读不进来（Florges-White 这类） | 资源 | 无（430 号导入时改写） |
 | 89 | 联机时服务器不按分级配对，先到先配 | 工程 | —（联机的队伍由玩家自己选） |
-| 90 | 预置队伍的分级跟着队伍集走，不是按禁用表：71 套带着所在分级禁用的宝可梦 | 资源 | 71 套（OU 42，UU 29） |
 | 93 | 网页客户端是明文的 HTTP，服务器不检查 Host | 接口 | —（网页客户端） |
 | 94 | 网页上没有观战，也没有棋谱列表 | 工程 | —（网页客户端） |
 | 96 | 联机服务器有过一次两分钟不接受连接（只见到一次，没有复现） | 工程 | —（联机） |
@@ -38,13 +37,11 @@
 | 116 | 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价 | AI | 472 套（按 500 套数，带命中率不到 100 % 的攻击招式的） |
 | 117 | 旧 AI 把一击必杀的招按对方整条 HP 评分，不看它只有三成命中 | AI | 无（按 500 套数） |
 | 118 | 对战窗口在一方输了、对局还没发 End 的时候就放开 Replay 和 Rematch：开着动画时最后一个节拍还在放就能点 | 工程 | — |
-| 120 | `tests/test_ui_lobby.py` 的"两个大厅在服务器上相遇"那条用例偶发失败：`[7, 5] != [6, 6]` | 工程 | — |
 | 121 | 全量测试跑完之后进程偶尔不自己退出（三遍里见到一遍） | 工程 | — |
 | 122 | 先读 AI 的第二眼给换不了的一方可换人：被磁力抓着的宝可梦照样换下去 | AI | 带 Magnet Pull 的队伍里会见（十局里 1,418 次） |
 | 123 | 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍 | 工程 | 只影响用时 |
 | 128 | 对方使用没有 `OppMove:` 版本的招式时，贴着一只宝可梦的特效上下也翻了（脚下的一团火到了头顶），方向类的图片是左右镜像、不是转过去 | 界面 | — |
 | 129 | 贴着宝可梦的特效离它的距离不跟着场地缩放：只在一身上的片段保持像素数（手机上散得开），两只的片段按两个站位之间的线段缩放 | 界面 | — |
-| 130 | `tests/test_equivalence.py` 的"引擎崩溃"那条用例按对象的地址计数，全量里偶发失败（一遍里见到一次） | 工程 | — |
 | 133 | 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件：大厅的联机用例两个（两边对战窗口各存一份），网页的动画回放用例一个 | 工程 | — |
 | 136 | 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩 | 接口 | — |
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
@@ -62,7 +59,6 @@
 | 163 | 联机：一个人在等对手的时候离开，之后来的两个客户端被放进两局，各等各的，碰不上 | 接口 | —（联机） |
 | 167 | 联机：对局刚结束时有客户端断开，这一局第二个座位的战绩没有记进 Redis（会话的线程在 `game_end` 里 `KeyError`） | 接口 | — |
 | 170 | 联机：回到已结束的对局的页面，在网关说出这是哪一局之前点的重赛被丢掉（机器很忙时偶发；一条全套用例因此不稳定） | 接口 | — |
-| 172 | 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，这一轮其余用例的汇总也没了（已知的诱因 #99 修了） | 工程 | — |
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
 | 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
 | 202 | 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 已在 PR #133 修复） | 工程 | — |
@@ -229,25 +225,6 @@
   print(game.match_tier, [player._team_preset_id for player in game.players])    # ou [3, 392]
   ```
 
-### 90. 预置队伍的分级跟着队伍集走，不是按禁用表：71 套带着所在分级禁用的宝可梦
-
-- 症状：预置队伍的分级是按编号段划的（`data/teams.py` 的 `PRESET_TIERS`：001–152 是 OU，153–391 是 Ubers，392–501 是 UU），跟的是队伍来自哪个队伍集，没有对照禁用表。拿 Pokémon Showdown 的最终第七世代分级逐套核对 500 套预置：OU 的 152 套里有 42 套带着 UUBL 或 Uber 的宝可梦，UU 的 110 套里有 29 套带着 OU 或 UUBL 的宝可梦。Ubers 不禁宝可梦，都对得上。
-  - OU：Weavile（UUBL）15 套，Latios-Mega（UUBL）9 套，Gyarados、Alakazam、Heracross-Mega 各 3–4 套，Thundurus-Therian、Hoopa-Unbound、Pinsir-Mega、Dragonite 各 2 套，Latios、Quagsire、Gallade-Mega 各 1 套；原有的 051 带 Aegislash（Uber），152 带 Blaziken（Uber）。42 套里 14 套是项目原有的队伍（001、002、004、006、012、016、026、036、040、048、049、050、051、152），28 套来自 gen7ou 队伍集。多半是队伍集收集时这些宝可梦还在 OU，后来才降下去的，这一点没有逐个核对各时期的禁用表。
-  - UU：Quagsire（UUBL）17 套，Kommo-o（OU）5 套，Gliscor（OU）3 套，Breloom（UUBL）2 套，Serperior（OU）、Rotom-Wash（OU）、Buzzwole（UUBL）各 1 套。
-- 位置：`team/` 下的预置队伍；`data/teams.py` 的 `PRESET_TIERS`。
-- 规则：Showdown 的分级各有一张禁用表，队伍里只能有该分级允许的宝可梦：OU 不能用 Uber 和 UUBL，UU 不能用 Uber、OU 和 UUBL。
-- 影响：同分级对局里会遇上越级的宝可梦。OU 的 152 套里有 42 套按最终分级打不了 OU；UU 的 29 套里，19 套只带 UUBL 的宝可梦，在 OU 合法，另 10 套带着 OU 的宝可梦，按最终分级只能进 Ubers。
-- 连带：引擎本身没有禁用表，`legality_errors` 也不查分级（`data/teams.py` 里的说明写了不在它的范围内）。Ubers 的 179 号带 Giratina-Origin 和 Arceus-Ground，这两个名字在 Showdown 的分级数据里没有单独的条目，没有核对；216 号一只 Uber 也没有，但 Ubers 不禁宝可梦，是合法的。
-- 建议：先定按哪张禁用表来分，第七世代最终的，还是队伍集收集当时的。定了之后两条路：改队伍，把越级的宝可梦换成源队伍里的替补；或者把整套队伍挪到它合法的分级（UU 的 19 套可以归 OU，其余 10 套和 OU 的 42 套只能进 Ubers，或者改）。`PRESET_TIERS` 是按编号段划的，挪队伍就得把它改成逐个编号的表。
-- 验证：2026-12-01，用 Pokémon Showdown 的分级数据（`@pkmn/dex` 的 `formats-data`，第七世代）逐套核对 500 套预置。在仓库根目录用 grep 能数出同样的套数（宝可梦的分级以 Showdown 当时的数据为准，名单变了数字也会变）：
-
-  ```bash
-  # UU 的 29 套
-  grep -l -E '^(Quagsire|Kommo-o|Gliscor|Breloom|Serperior|Rotom-Wash|Buzzwole)( \([MF]\))? ?@' team/39[2-9]_*.txt team/4??_*.txt team/50[01]_*.txt | wc -l
-  # OU 的 42 套
-  grep -l -E '^(Weavile|Latios-Mega|Gyarados|Alakazam|Heracross-Mega|Thundurus-Therian|Hoopa-Unbound|Pinsir-Mega|Dragonite|Latios|Quagsire|Gallade-Mega|Aegislash|Blaziken)( \([MF]\))? ?@' team/0[0-9][0-9]_*.txt team/1[0-4][0-9]_*.txt team/15[0-2]_*.txt | wc -l
-  ```
-
 ### 93. 网页客户端是明文的 HTTP，服务器不检查 Host
 
 - 症状：网页客户端（`python app/web_server.py`，或者跟着服务器窗口起来的那一个）提供的是明文 HTTP，登录的口令和对局的内容都不加密。服务器不看请求的 `Host`：被别的域名指过来（DNS rebinding）的时候，页面和接口照样答。WebSocket 只接受 `Origin` 和请求自己的 `Host` 相同的连接，而 `Host` 本身没有限制，拦不住这种请求。
@@ -297,19 +274,6 @@
 - 建议：补上真的图片。
 - 验证：2026-12-02 读 `icon.zip`，逐个条目看文件头和大小。对战窗口里换人位的样子没有逐个看过，这一句是读代码。
 
-### 120. `tests/test_ui_lobby.py` 的"两个大厅在服务器上相遇"那条用例偶发失败：`[7, 5] != [6, 6]`
-
-- 症状：`tests.test_ui_lobby.OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up` 偶发 `AssertionError: Lists differ: [7, 5] != [6, 6] : the seats were not asked that often`。单独跑三次都过（每次约 2 秒）；和 `tests.test_ui_fx`、`tests.test_web_server` 放在一个进程里跑的那一次失败，全量里都通过。
-- 位置：`tests/test_ui_lobby.py` 这条用例末尾的作答循环。它一轮一轮地看两个窗口各自攒下的请求，谁有没答的就答。"答满十二次"是在答之前看的：一方答到第六次之后，如果它下一回合的请求比对方第六次的请求先到，循环会先答它的第七次，凑满十二次就停，成了 `[7, 5]`。
-- 规则：—（是用例里的竞态，不是对局的问题）。
-- 影响：偶发红一条，重跑就过；读日志容易误以为联机出了问题。
-- 连带：没有。
-- 建议：循环里每一方最多答六次（`answered[at] < 6` 才答），或者按请求是第几回合来答。
-- 验证：把 `tests.test_ui_fx tests.test_ui_lobby tests.test_web_server` 放在一个进程里多跑几遍：改之前偶见 `[7, 5]`，改之后不再有。2026-12-05 补（收口那一批在合并了 #69 的临时工作树里跑界面模块时又遇到）：第七次请求是补位，只在随机抽的队伍头五个回合里有宝可梦倒下时才有——抓到的一局里 0 号座位的首发在第 2 回合倒下、补上来的那只在第 3 回合又倒下，它被问了 7 次（首发、四次出招、两次补位），另一方 5 次。单跑这一个用例各 12 次，在 `17ccbd2` 和 `ffd5983` 上各失败 2 次（`[7, 5]`、`[5, 7]`）。只按"每方最多答六次"改，这种对局会停在 `[6, 5]`；要治本得指定头五回合不倒下的固定队伍，或者按回合数答。
-- 级别：P3。
-- 来源：历史遗留（#56 带进来的用例）。2026-12-04 做对战动画阶段 C（分支 `feat/battle-fx-b`）跑模块的组合时见了一次（仓库外 `~/workspace/pbe_fx/evidence_c/logs/hang_1.log`）。
-- 进展（2026-12-09，重构阶段 4f-1，PR #87）：又见一次，没有修。把样式和格式化函数搬出窗口之后第一次跑定向的七个模块（341 个），这一条以 `[5, 7] != [6, 6]` 失败；什么都没改，重跑一遍就过（日志在仓库外 `~/workspace/pbe_stage4f1/evidence/tests/` 的 `r1-after-the-move.log` 和 `r1-after-the-move-b.log`）。
-
 ### 121. 全量测试跑完之后进程偶尔不自己退出
 
 - 症状：`python -m unittest discover -s tests -t .` 打印完 `OK (skipped=1)` 之后进程还活着，要等外面来结束。2026-12-04 22:33 那一遍过了约一分钟被我按 pid 结束，当时它还有 207 条线程，都在等锁。同一个代码上之后带着探针又跑了两遍，都在打印结果后自己退了。
@@ -347,18 +311,6 @@
 - 验证：仓库外 `~/workspace/pbe_fx/evidence_fix/sheets/after2_calmmind_big.png`（1280×800）和 `phone_calmmind.png`（390×844）是同一段 `common:statup` 在两种尺寸下的样子（2026-12-05，分支 `fix/web-fx-ghost-pictures`）。
 - 级别：P3。
 - 来源：历史遗留（阶段 A 的通用片段就这样，#59 起用在自己身上的招式也走这一段）。2026-12-05 修 #67 的时候在手机尺寸上看到的。
-
-### 130. `tests/test_equivalence.py` 里"引擎崩溃认得出来、再放一遍还是它"那条用例按对象的地址计数，全量里偶发失败
-
-- 症状：`tests.test_equivalence.EngineChanged.test_an_engine_crash_is_told_apart_and_plays_the_same_again` 在全量里失败过一次：`AssertionError: '$.trace' != '$.final.frames'`（2026-12-05，分支 `fix/web-fx-ghost-pictures` 上的第一遍全量，仓库外 `~/workspace/pbe_fx/evidence_fix/logs/full_1.log`）；同一棵树上的第二遍全量通过。单独跑这一条（两棵树各 12 次）、这个模块单独跑（3 遍）、从 `test_anim_import` 到它的 456 个用例在一个进程里跑、跑之前先用 41 种数目的小对象扰动堆，都通过：没有按需复现出来。
-- 位置：用例里的 `calls`。它把带进引擎的那个错（第 4 次回合末抛异常）按 `calls[id(env)]` 计数，一张表跟着用例走完带毛病的几局。键是 `Env` 对象的地址：前一局的 `Env` 放掉以后，地址可以给后一局的 `Env` 原样用上，这时它的计数从 5 起，碰不到 4，该崩的那一局没有崩，轨迹和记录对不上，第一处不同就在 `$.trace`，正是见到的那个断言。这是读代码得出的，地址被后一局用上的那一步没有抓到。
-- 规则：—（用例的卫生）。
-- 影响：全量偶发红一条，重跑就过；被测的等价工具和引擎本身没有问题。以前的全量里没有记到它失败。
-- 连带：没有。
-- 建议：按对象记，不按地址记：`calls = weakref.WeakKeyDictionary()`（对象放掉了，条目自己就没有了），或者每开一局清一次表。
-- 验证：仓库外 `~/workspace/pbe_fx/evidence_fix/probes/eq_ids.py`、`eq_ids_suite.py` 把这条用例包起来，记下每次 `finish_turn` 收到的 `Env` 的地址。再撞见的时候拿它看该崩的那一局的地址是不是前面数过的。
-- 级别：P3。
-- 来源：待确认。用例是等价工具（阶段 2）带进来的。2026-12-05 修 #67 跑全量时见到的；那次改动没有碰等价工具和引擎，是不是它让进程里地址的分配变了才撞上的，没有查出来。
 
 ### 144. Burn Up 用掉火属性以后战报里没有这一句：`remove_type` 事件没有对应的措辞
 
@@ -453,19 +405,6 @@
 - 验证：2026-12-08 在 `7129cf4` 上经真的联机服务器量过（仓库外的探针，不在仓库里）：甲走后那一局是空的、仍然是 `game_waiting`；乙登录后被放进这一局（座位表里只有乙），`game_waiting` 变成空；丙登录后另开一局。两局各一个座位，之后三秒里乙和丙什么都没收到。
 - 级别：P2。
 - 来源：历史遗留。2026-12-08 做阶段 4 的第四批 4d 写用例时撞上的（那条用例已经改成不走这条路），没有修：不在这一批的范围里。
-
-### 172. 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，其余用例的汇总也没了（已知的诱因 #99 修了）
-
-- 症状：`tests/test_ui_lobby.py`、`tests/test_web_client_js.py` 偶发不是某一局失败，而是整个进程中止（退出码 134）：先是一个 `F`，紧跟 `AssertionError: None is not an instance of <class 'ui.dialogs.login_diag.LoginDialog'>`，栈在登记给 `QTimer.singleShot(0, …)` 的 `typed_in`。见过的都在 2026-12-11：02:19:54 一次（阶段 4 的 4h 第一次验证，中止在 `OnTheServerTests.test_the_password_is_in_no_print_of_the_client`，那时同一个进程里已经跑过 487 个用例，后面还有 69 个没有跑）；16:54 一次（#99 的门禁第一次跑全套）和 17:05 前后几次（把界面和网页的 13 个模块按全套的次序单跑），都中止在 `tests/test_web_client_js.py` 的 `LobbyTests.test_the_status_bar_s_facts_and_why_a_start_failed`。unittest 的汇总都没有打出来。
-- 诱因（2026-12-11 做 #99 时查出来的）：`tests/test_ui_fx.py` 的 `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`（#59 写的）给自己的 `APP.exec_()` 留了一个兜底的 `QTimer.singleShot(140000, APP.quit)`，对局早些结束以后没有撤掉。它在那条用例里起跑以后第 140 秒触发，退掉的是那一刻正在跑的事件循环：正赶上某个测试打开的登录对话框的 `exec_()`——对话框还开着，`exec_()` 就返回了 0（跟踪：`open_online` 一进 `exec_()` 就出来，`launch_state` 回到 `idle`），那一条用例断言失败（那个 `F`）；辅助函数的 0 毫秒定时器留到了后面的事件循环里，在没有模态对话框的时候断言失败，进程中止。所以那一秒前后有没有事件循环在跑决定了出不出现：全套里出了；按全套的次序单跑 13 个模块，跑 171 到 210 秒的五次都中止，跑 125 秒的一次没有；只跑其中一半（35 到 70 秒）的三次都没有。
-- 已经修的：那个兜底的定时器改成有名字的 `QTimer`，用例的 `finally` 里停掉（#99；原第 134 条记的就是这个定时器，那一条删掉了）。修完按全套的次序从 `tests.test_play` 单跑到最后一个模块（38 个模块，远超过那条用例之后的第 140 秒）：`Ran 1058 tests in 691.645s`，没有中止；失败的 2 条都在 `tests/test_web_server.py`，是机器很忙时的两条（原第 194 条，已于 PR #135 修复），单独跑都通过。
-- 还留着的：四处辅助函数照旧在槽里断言——`tests/test_ui_lobby.py` 的 `OnlineTests.login_as`、`cancelled`（这一处是 `QApplication.activeModalWidget().reject()`，没有对话框时是 `AttributeError`）、`OnTheServerTests.go_online`，`tests/test_web_client_js.py` 的 `LobbyTests.login`。PyQt 5.5 起，槽里没有接住的异常在打印以后跟一个 `qFatal`，进程中止。对话框因为别的原因没有来的时候，中止照旧会发生，只是现在没有已知的诱因了。
-- 规则：—（测试的写法）。
-- 影响：已知的诱因修了；写法上的隐患还在：一旦出现，其余用例的结果跟着丢，靠全套当门禁的批次会因此多跑一轮。真实的使用不受影响。和第 164 条是同一个机制（槽里的异常结束进程），不是同一处。
-- 建议：槽里不断言：把找到的对话框记下来（没有就记 `None`，什么都不做），点过开始以后在测试里断言，并把对话框为什么没有来说出来（`lobby.launch_state`、`lobby.btn_start.isEnabled()`、`chips(lobby)`）。四处照着改。改完把 `tests.test_ui_lobby`、`tests/test_web_client_js` 连着多跑几遍，机器忙的时候也跑。
-- 验证：02:19 那一次是阶段 4 的 4h 第一次验证的日志（那一轮记录里的 `evidence/tests/t1.log`）；16:54 那一次是 #99 门禁的 `suite.log`；单跑的几次，和一个把 `LobbyWindow._start`、`open_online`、`LoginDialog.exec_` 跟踪到文件里的脚本（仓库外，#99 那一轮的记录里）。修之前复现是偶发的（取决于那一秒有没有事件循环在跑）。
-- 级别：P3（已知的诱因修了；剩下的是测试写法上的隐患，不影响对局；原来是 P2）。
-- 来源：历史遗留（辅助函数是 #56 写的，写法一直这样，#89 改过其中一行；兜底的定时器是 #59 写的）。2026-12-11 做阶段 4 的 4h 的第一次验证时见到，记在这一条；同一天在 #99 的门禁里又出现，查出诱因。
 
 ### 202. 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 部分已于 PR #133 修复）
 

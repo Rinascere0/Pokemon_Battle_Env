@@ -1112,25 +1112,86 @@ class OnlineTests(LobbyCase):
     """Online play from the lobby: the 联机 PVP segment, the login, and the battle window that
     connects with the lobby's team (docs/LOBBY.md, sections 2 and 3)."""
 
-    def login_as(self, name, host='127.0.0.1', port='12345'):
-        """The login dialog, when the lobby opens it, is closed as somebody who typed these
-        would close it."""
+    def _fill_login(self, name, host='127.0.0.1', port='12345', password='pw'):
+        """Schedule filling and accepting the active LoginDialog without asserting inside the Qt
+        timer slot (pending issue 172: uncaught slot exceptions call qFatal and abort the run).
+        Returns the list recording the modal widget seen when the slot fired."""
+        seen = []
+
         def typed_in():
             dialog = QApplication.activeModalWidget()
-            self.assertIsInstance(dialog, LoginDialog)
-            dialog.username_edit.setText(name)
-            dialog.password_edit.setText('pw')
-            dialog.host_edit.setText(host)
-            dialog.port_edit.setText(port)
-            dialog.accept()
+            seen.append(dialog)
+            if isinstance(dialog, LoginDialog):
+                dialog.username_edit.setText(name)
+                dialog.password_edit.setText(password)
+                dialog.host_edit.setText(host)
+                dialog.port_edit.setText(port)
+                dialog.accept()
+
         QTimer.singleShot(0, typed_in)
+        return seen
+
+    def _assert_login_dialog(self, seen, lobby):
+        self.assertTrue(
+            seen and isinstance(seen[0], LoginDialog),
+            'LoginDialog did not open (seen=%r, launch_state=%r, start_enabled=%r, chips=%r)' % (
+                seen, lobby.launch_state, lobby.btn_start.isEnabled(), chips(lobby)))
+
+    def login_as(self, name, host='127.0.0.1', port='12345'):
+        """The login dialog, when the lobby opens it, is closed as somebody who typed these
+        would close it.  Returns the recorded modal widget list for post-call assertion."""
+        return self._fill_login(name, host=host, port=port, password='pw')
 
     def cancelled(self):
-        QTimer.singleShot(0, lambda: QApplication.activeModalWidget().reject())
+        seen = []
+
+        def reject():
+            dialog = QApplication.activeModalWidget()
+            seen.append(dialog)
+            if dialog is not None:
+                dialog.reject()
+
+        QTimer.singleShot(0, reject)
+        return seen
 
     def login_windows(self):
         return [window for window in self.app.topLevelWidgets()
                 if isinstance(window, LoginDialog) and window.isVisible()]
+
+    def test_login_helpers_do_not_assert_inside_qt_timer_slot(self):
+        """Pending issue 172: firing login dialog timer helpers with no modal widget open must
+        record None instead of raising inside the Qt slot (which triggers qFatal / SIGABRT)."""
+        import ast
+        lobby = self.lobby()
+        seen_accept = self.login_as('alice')
+        self.app.processEvents()
+        self.assertEqual(seen_accept, [None])
+        seen_cancel = self.cancelled()
+        self.app.processEvents()
+        self.assertEqual(seen_cancel, [None])
+        with self.assertRaises(AssertionError) as ctx:
+            self._assert_login_dialog(seen_accept, lobby)
+        message = str(ctx.exception)
+        for token in ('launch_state=', 'start_enabled=', 'chips='):
+            self.assertIn(token, message)
+
+        here = os.path.dirname(os.path.abspath(__file__))
+        for filename, fn_names in (
+            ('test_ui_lobby.py', ('_fill_login', 'cancelled', 'go_online')),
+            ('test_web_client_js.py', ('login',)),
+        ):
+            with open(os.path.join(here, filename), encoding='utf-8') as handle:
+                tree = ast.parse(handle.read())
+            found = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and node.name in fn_names:
+                    found.add(node.name)
+                    for sub in ast.walk(node):
+                        if isinstance(sub, ast.FunctionDef) and sub is not node:
+                            src = ast.unparse(sub)
+                            self.assertNotIn('self.assert', src, (filename, node.name, sub.name))
+                            self.assertNotIn('activeModalWidget().', src, (filename, node.name, sub.name))
+            self.assertEqual(found, set(fn_names), filename)
 
     @quiet
     def test_the_online_segment_takes_the_opponent_off_and_start_goes_online(self):
@@ -1170,8 +1231,9 @@ class OnlineTests(LobbyCase):
         d.select_preset(ou[5])
         QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
         before = (d.tier(), d.source(), d.shown_preset(), d.combo_opponent.currentData(), chosen(lobby))
-        self.cancelled()
+        seen = self.cancelled()
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        self._assert_login_dialog(seen, lobby)
         self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.battle_window), ('idle', True, None))
         self.assertEqual((d.tier(), d.source(), d.shown_preset(), d.combo_opponent.currentData(), chosen(lobby)), before)
         self.assertEqual((lobby.mode, lobby.page), ('pvp', 'home'))
@@ -1186,8 +1248,9 @@ class OnlineTests(LobbyCase):
         d.select_preset(ou[7])
         QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
         port = _free_port()                                           # nothing listens there
-        self.login_as('alice', port=str(port))
+        seen = self.login_as('alice', port=str(port))
         QTest.mouseClick(d.btn_start, Qt.LeftButton)                  # the battle centre's Start goes online too
+        self._assert_login_dialog(seen, lobby)
         window = lobby.battle_window
         self.assertIsInstance(window, BattleWindow)
         self.assertEqual((window.uid, window.online, window.replay_only), (0, True, False))
@@ -1257,9 +1320,10 @@ class OnlineTests(LobbyCase):
         lobby = self.lobby()
         d = lobby.setup
         QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
-        self.login_as('alice')
+        seen = self.login_as('alice')
         with patch.object(Client, 'connect_to_server', side_effect=OSError('no route to host')):
             QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        self._assert_login_dialog(seen, lobby)
         self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.battle_window), ('failed', True, None))
         self.assertEqual(chips(lobby), ['开局失败（OSError: no route to host）', '登录后由服务器配对'])
         self.assertEqual((lobby.btn_start.text(), lobby.btn_start.isEnabled(), d.btn_start.isEnabled()),
@@ -1344,17 +1408,25 @@ class OnTheServerTests(LobbyCase):
         self.assertTrue(_until(condition, timeout, self.app.processEvents), 'the game server did not come that far')
 
     def go_online(self, lobby, name):
+        seen = []
+
         def typed_in():
             dialog = QApplication.activeModalWidget()
-            self.assertIsInstance(dialog, LoginDialog)
-            dialog.username_edit.setText(name)
-            dialog.password_edit.setText(self.PASSWORD)
-            dialog.host_edit.setText('127.0.0.1')
-            dialog.port_edit.setText(str(self.port))
-            dialog.accept()
+            seen.append(dialog)
+            if isinstance(dialog, LoginDialog):
+                dialog.username_edit.setText(name)
+                dialog.password_edit.setText(self.PASSWORD)
+                dialog.host_edit.setText('127.0.0.1')
+                dialog.port_edit.setText(str(self.port))
+                dialog.accept()
+
         QTimer.singleShot(0, typed_in)
         QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        self.assertTrue(
+            seen and isinstance(seen[0], LoginDialog),
+            'LoginDialog did not open (seen=%r, launch_state=%r, start_enabled=%r, chips=%r)' % (
+                seen, lobby.launch_state, lobby.btn_start.isEnabled(), chips(lobby)))
 
     def test_the_password_is_in_no_print_of_the_client(self):
         """Declared difference 4 of batch 4g (PENDING_ISSUES 73): ``Client`` printed what it wrote to the game
@@ -1393,13 +1465,15 @@ class OnTheServerTests(LobbyCase):
                 return Client_UI.update(window, state, action_required)
             window.update = ask
         answered = [0, 0]
+        rounds = [0, 0]
         end = time.time() + 60
 
-        def both_answered_five_turns():                             # the lead and the moves of five turns, each
-            return min(answered) >= 6
+        def both_answered_five_turns():                             # the lead and every ask through round 5, each
+            return min(rounds) >= 5
         # Each window is shown its messages at its own pace since batch 4j of the refactor (its play queue,
         # session/play.py): the two are not asked in the same turn of the event loop, so both are waited for --
-        # a total of twelve could be reached by one window while the other was not shown its ask yet
+        # answer by round (through round 5, skipping round 6+) so early faints that add forced switches never
+        # produce [7, 5] != [6, 6] or deadlock a seat at 6 answers before round 5 (pending issue 120).
         while not both_answered_five_turns() and time.time() < end:
             self.app.processEvents()
             for at, window in enumerate(windows):
@@ -1408,12 +1482,16 @@ class OnTheServerTests(LobbyCase):
                 if len(asked[at]) <= answered[at]:
                     continue
                 state, required = asked[at][answered[at]]
+                if state['round'] > 5:
+                    continue
                 if answered[at] == 0:
                     self.assertEqual((required, state['round']), (Signal.Switch, 0))   # the lead is asked for first
                 pick = _pick(state, required)
                 window.client.send_action(pick['type'], pick['item'])
                 answered[at] += 1
+                rounds[at] = max(rounds[at], state['round'])
         # ... and a seat asked for more in between (a replacement, a forced switch) answered that too
+        self.assertGreaterEqual(min(rounds), 5, 'the seats did not reach round 5: rounds=%s answered=%s' % (rounds, answered))
         self.assertGreaterEqual(min(answered), 6, 'the seats were not asked that often: %s' % (answered,))
         leads = [mine[0][0] for mine in asked]
         for mine, foe in ((0, 1), (1, 0)):                            # each sees the other's team as the foe's

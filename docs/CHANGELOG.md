@@ -6,6 +6,17 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-02
+
+### #213 — Test stability fixes and preset tier ruling (pending issues 90, 120, 130, 172)
+
+- **双大厅联机用例按回合作答（原第 120 条）**：`tests/test_ui_lobby.py` 的 `OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up` 原先按累计问答次数停在 `min(answered) >= 6`，随机队伍在头五回合倒下触发补位时可能产出 `[7, 5]`/`[5, 7]` 或单方停摆。改为记录双方已答到的最高回合 `rounds`，跳过 `round > 5` 的请求并在双方均答完第 5 回合（`min(rounds) >= 5`）后停止，同时校验 `min(rounds) >= 5` 与 `min(answered) >= 6`。
+- **引擎崩溃计数改按对象弱引用（原第 130 条）**：`tests/test_equivalence.py` 的 `EngineChanged.test_an_engine_crash_is_told_apart_and_plays_the_same_again` 改用 `weakref.WeakKeyDictionary()` 按 `env` 对象计数，不再按 `id(env)` 地址计数，杜绝前一局 `Env` 回收后地址复用继承旧计数导致漏崩。新增 `test_crash_counter_tracks_env_object_not_address` 回归测试。
+- **四处登录对话框定时器槽不再直接断言（原第 172 条）**：`tests/test_ui_lobby.py` 的 `OnlineTests.login_as`、`OnlineTests.cancelled`、`OnTheServerTests.go_online` 与 `tests/test_web_client_js.py` 的 `LobbyTests.login` 均改为在槽内只记录所见模态控件（`isinstance(..., LoginDialog)` / `is not None` 才操作），把断言移到调用返回后的测试体并附带 `seen`、`launch_state`、`start_enabled`、`chips` 诊断信息，避免 PyQt5 槽内未捕获异常触发 `qFatal`（退出码 134）中止整套测试。新增 `test_login_helpers_do_not_assert_inside_qt_timer_slot` 回归测试。
+- **预置队伍分级口径确认（原第 90 条，维持现状）**：按用户 2027-01-02 决定，预置队伍分级维持按队伍集编号段划分（`PRESET_TIERS`），不按 Showdown 禁用表重分或改队；从待修清单关闭第 90 条并同步更新 `CLAUDE.md` 说明。
+- **验收：** `tests.test_equivalence.EngineChanged`（含新回归）、`tests.test_ui_lobby`（连跑多遍验证稳定）、`tests.test_web_client_js.LobbyTests`、`tools/check_docs.py` 全绿。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 90、120、130、172 条；同步更新 `CLAUDE.md`。
+
 ## 2027-01-01
 
 ### #210 — BetaPlayer stops crashing in its own code (pending issue 76)
