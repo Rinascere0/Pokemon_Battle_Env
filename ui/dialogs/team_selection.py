@@ -19,13 +19,16 @@ import os
 import random
 
 from PyQt5.QtCore import QEvent, QModelIndex, QPoint, QRect, QSettings, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QCursor, QIcon
+from PyQt5.QtGui import QCursor, QIcon, QStandardItem, QStandardItemModel
 from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QDialog, QFileDialog, QFrame,
                              QGridLayout, QHBoxLayout, QLabel, QListView, QPlainTextEdit, QPushButton, QScrollArea,
                              QSizePolicy, QStackedLayout, QStackedWidget, QVBoxLayout, QWidget)
 
 
-from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, preset_team_path, preset_tier
+from data.teams import (
+    TIERS, TIER_LABELS, TIER_RANK, TeamParseError, can_play_in_tier,
+    list_preset_team_ids, preset_team_path, preset_tier,
+)
 
 from session.game import AI_LEVELS
 from ui.dialogs import setup_theme
@@ -36,7 +39,7 @@ from ui.dialogs.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID,
 from ui.dialogs.team_preview import describe_team    # noqa: F401  (re-exported: app.web_server imports it from here)
 from ui.setup_choices import (                                # noqa: E402
     AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, BattleSetup, TeamChoice,
-    apply_team_wire_to_my_player,
+    apply_team_wire_to_my_player, tier_mismatch_notice_zh,
 )
 
 
@@ -244,15 +247,18 @@ class TeamSelectionDialog(QDialog):
     HOVER_DELAY = 450                                 # ms on a card before its set shows
     LEAVE_DELAY = 260                                 # ms for the pointer to get from the card on to the set
 
-    def __init__(self, parent=None, choose_opponent=False, settings=None, tier=None, *, embedded=False):
+    def __init__(self, parent=None, choose_opponent=False, settings=None, tier=None, *, embedded=False, online=False):
         super().__init__(parent)
         self.setObjectName('SetupRoot')
         self._settings = settings if settings is not None else QSettings('Pokemon_Battle_Env', 'battle setup')
         self._choose_opponent = bool(choose_opponent)
         self._embedded = bool(embedded)
+        self._online = bool(online) or self._embedded
         # whether the opponent is on offer: fixed by ``choose_opponent`` in a window, the lobby's
         # mode (against the computer or online) in a page
         self._opponent_shown = self._choose_opponent or self._embedded
+        self._match_tier_shown = self._online and not self._opponent_shown
+        self._explicit_match_tier = None
         self.setWindowTitle('对战设置' if self._choose_opponent else '选择队伍')
         self._locked_tier = tier
         self._file_path = None
@@ -361,11 +367,24 @@ class TeamSelectionDialog(QDialog):
         form.addWidget(self.combo_tier, 1, 1)
         form.addWidget(self._field_label('模式'), 2, 0)
         form.addWidget(self._value('单打 6v6 · Lv.100'), 2, 1)
+        self.lbl_match_tier = self._field_label('匹配分级')
+        self.combo_match_tier = ComboBox()
+        self.combo_match_tier.setAccessibleName('匹配分级')
+        self.combo_match_tier.setToolTip('联机排队的分级：低分级队伍可跨级挑战更高分级（不推荐），高分级队伍不可进低分级。')
+        form.addWidget(self.lbl_match_tier, 3, 0)
+        form.addWidget(self.combo_match_tier, 3, 1)
         box.addLayout(form)
         self.lbl_tier_note = QLabel('预置队伍、随机队伍和电脑对手的队伍都来自这个分级。')
         self.lbl_tier_note.setObjectName('FieldNote')
         self.lbl_tier_note.setWordWrap(True)
         box.addWidget(self.lbl_tier_note)
+        self.lbl_match_warn = QLabel()
+        self.lbl_match_warn.setObjectName('FieldWarn')
+        self.lbl_match_warn.setWordWrap(True)
+        self.lbl_match_warn.setStyleSheet('color: %s;' % setup_theme.t('warning'))
+        self.lbl_match_warn.setVisible(False)
+        box.addWidget(self.lbl_match_warn)
+        self._sync_match_tiers()
 
         # the opponent's level: in a window only against the computer; in a page whatever mode it is in (show_opponent)
         self.lbl_ai_section, self.lbl_ai_note = None, None
@@ -608,6 +627,7 @@ class TeamSelectionDialog(QDialog):
 
     def _connect(self):
         self.combo_tier.currentIndexChanged.connect(self._on_tier_change)
+        self.combo_match_tier.currentIndexChanged.connect(self._on_match_tier_change)
         if self.combo_opponent is not None:
             self.combo_opponent.currentIndexChanged.connect(self._on_ai_change)
         self.sources.buttonClicked.connect(lambda button: self.choose(button.property('mode')))
@@ -678,6 +698,65 @@ class TeamSelectionDialog(QDialog):
         preset = self._preset_of(tid)
         return '#%03d' % tid + (' ' + preset.label if preset is not None and preset.name else '')
 
+    def match_tier(self):
+        """Online matchmaking tier selected in this dialog, or ``None`` when not in online mode."""
+        if not self._match_tier_shown:
+            return None
+        return self.combo_match_tier.currentData()
+
+    def _sync_match_tiers(self):
+        """Populate and show/hide the online matchmaking tier selector for ``self._tier()`` (pending issue 89).
+        Lower tiers than the team's own tier are disabled so higher-tier teams cannot enter them."""
+        shown = self._online and not self._opponent_shown
+        self._match_tier_shown = shown
+        for widget in (self.lbl_match_tier, self.combo_match_tier):
+            widget.setVisible(shown)
+        team_tier = self._tier()
+        prev = self._explicit_match_tier
+        wanted = prev if (prev in TIERS and can_play_in_tier(team_tier, prev)) else team_tier
+        if wanted != prev:
+            self._explicit_match_tier = None
+        model = QStandardItemModel(self.combo_match_tier)
+        for name in TIERS:
+            allowed = can_play_in_tier(team_tier, name)
+            label = TIER_LABELS[name] if allowed else '%s（不可低于队伍分级）' % TIER_LABELS[name]
+            item = QStandardItem(label)
+            item.setData(name, Qt.UserRole)
+            if not allowed:
+                item.setFlags(item.flags() & ~Qt.ItemIsEnabled)
+            model.appendRow(item)
+        self.combo_match_tier.blockSignals(True)
+        self.combo_match_tier.setModel(model)
+        idx = self.combo_match_tier.findData(wanted)
+        if idx >= 0:
+            self.combo_match_tier.setCurrentIndex(idx)
+        self.combo_match_tier.blockSignals(False)
+        self._update_match_warn()
+        if self.lbl_tier_note is not None and not self._locked_tier:
+            if shown:
+                self.lbl_tier_note.setText('联机按匹配分级配对：低分级队伍可越级挑战高分级，高分级不可降级。')
+            else:
+                self.lbl_tier_note.setText('预置队伍、随机队伍和电脑对手的队伍都来自这个分级。')
+
+    def _update_match_warn(self):
+        if not self._match_tier_shown:
+            self.lbl_match_warn.setText('')
+            self.lbl_match_warn.setVisible(False)
+            return
+        notice = tier_mismatch_notice_zh(self._tier(), self.combo_match_tier.currentData())
+        self.lbl_match_warn.setText(notice)
+        self.lbl_match_warn.setVisible(bool(notice))
+
+    def _on_match_tier_change(self, *args):
+        if self._building:
+            return
+        team_tier = self._tier()
+        chosen = self.combo_match_tier.currentData()
+        self._explicit_match_tier = chosen if (chosen in TIERS and chosen != team_tier and can_play_in_tier(team_tier, chosen)) else None
+        self._update_match_warn()
+        self._update_summary()
+        self.changed.emit()
+
     def show_opponent(self, shown):
         """Whether the 'AI 对手' part is on offer: against the computer it is, online (the
         server pairs the players and the opponent's team is not seen) it is not.  A dialog in
@@ -688,6 +767,8 @@ class TeamSelectionDialog(QDialog):
         self._opponent_shown = shown
         for widget in (self.lbl_ai_section, self.combo_opponent, self.lbl_ai_note, self.lbl_rule_ai):
             widget.setVisible(shown)
+        self._sync_match_tiers()
+        self._update_summary()
         self.lbl_paste_hint.setText(self._pasted_hint())
         self.lbl_random_note.setText(self._random_note())
         self.btn_start.setText(self._start_text())
@@ -859,7 +940,9 @@ class TeamSelectionDialog(QDialog):
         """Another tier: its presets are listed, the preset chosen so far kept when it is one
         of them (and said when it is not), and the team shown follows."""
         before = self.selected_preset()
+        self._explicit_match_tier = None
         self._fill_presets(keep=before)
+        self._sync_match_tiers()
         self._update_summary()
         self._refresh()
         if before is not None and before not in self._preset_ids:
@@ -881,8 +964,13 @@ class TeamSelectionDialog(QDialog):
         self.lbl_ai_note.setText(AI_LEVEL_NOTES.get(level, ''))
 
     def _update_summary(self):
-        tier = TIER_LABELS[self._tier()]
-        self.lbl_rule_tier.setText('分级 %s' % tier)
+        tier_name = self._tier()
+        tier = TIER_LABELS[tier_name]
+        match = self.match_tier()
+        if match in TIERS and match != tier_name:
+            self.lbl_rule_tier.setText('分级 %s → 匹配 %s' % (tier, TIER_LABELS[match]))
+        else:
+            self.lbl_rule_tier.setText('分级 %s' % tier)
         self.lbl_random.setText('从 %s 的 %d 套预置队伍里随机抽一套' % (tier, len(self._preset_ids)) if self._preset_ids
                                 else '这个分级没有预置队伍，抽不出随机队伍')
         if self.lbl_rule_ai is not None:
@@ -1190,6 +1278,9 @@ class TeamSelectionDialog(QDialog):
             team = TeamChoice(mode='random', preset_id=self.shown_preset(), tier=tier)   # drawn, and shown
         else:
             team = TeamChoice(mode='text', showdown_text=self._check.text, tier=tier)
+        chosen_match = self.match_tier()
+        if chosen_match in TIERS and chosen_match != team.effective_team_tier():
+            team = team.with_match_tier(chosen_match)
         level = self.ai_level()
         self._setup = BattleSetup(team=team, ai_level=level)
         self._remember(mode, team, level)
@@ -1276,11 +1367,14 @@ class TeamSelectionDialog(QDialog):
         try:
             self._hide_detail()
             self.clear_filter()
+            self._explicit_match_tier = None
             self._restore()
         finally:
             for widget in changed_by_restore:
                 widget.blockSignals(False)
             self._building = building
+        self._sync_match_tiers()
+        self._update_summary()
         self._refresh(force=True)
         self._update_actions()
         self.changed.emit()

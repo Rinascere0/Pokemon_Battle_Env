@@ -288,7 +288,7 @@ def _set_switch_slot_text(button, name, hp_line):
 
 
 from data.keys import item_to_key
-from data.teams import TIER_LABELS
+from data.teams import TIERS, TIER_LABELS
 from engine.ids import ActionType
 
 
@@ -374,7 +374,10 @@ class Client_UI(QWidget):
             return
         self.rematch_button.setEnabled(False)
         self.replay_button.setEnabled(False)
-        team_dlg = TeamSelectionDialog(self, choose_opponent=not self.online)
+        kwargs = {'choose_opponent': not self.online}
+        if self.online:
+            kwargs['online'] = True
+        team_dlg = TeamSelectionDialog(self, **kwargs)
         setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
         if setup is None or setup.team is None:
             self._after_setup_dialog()
@@ -574,17 +577,24 @@ class Client_UI(QWidget):
         if self.replay_only:
             return
         if self.client.socket.state() != QTcpSocket.ConnectedState:
-            dialog = LoginDialog(self)
+            # online the opponent is a person: there is no level to choose, and the player may pick
+            # a matchmaking tier at or above the team's tier (pending issue 89)
+            team_dlg = TeamSelectionDialog(self, online=True)
+            setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
+            if setup is None or setup.team is None:
+                return
+            team_tier = setup.team.effective_team_tier()
+            if team_tier is not None:
+                dialog = LoginDialog(self, team_tier=team_tier, match_tier=setup.team.match_tier)
+            else:
+                dialog = LoginDialog(self)
             if not dialog.exec_():
                 return
             username, password, host, port_str = dialog.get_user_info()
             port = int(port_str)                # the dialog checks the form before it closes
-            # online the opponent is a person: there is no level to choose
-            team_dlg = TeamSelectionDialog(self)
-            setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
-            if setup is None or setup.team is None:
-                return
-            self.client.set_pending_team_choice(setup.team)
+            chosen_match = dialog.match_tier() if hasattr(dialog, 'match_tier') else None
+            team = setup.team.with_match_tier(chosen_match) if chosen_match in TIERS else setup.team
+            self.client.set_pending_team_choice(team)
             self.client.connect_to_server(host, port, username, password)
             # connectToHost is async: show a pending state until connected/error fires.
             self.connect_button.setText("Connecting...")

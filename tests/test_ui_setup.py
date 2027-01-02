@@ -1738,5 +1738,83 @@ class LocalBattleTests(unittest.TestCase):
             client.game.shutdown_and_join()
 
 
+class OnlineMatchmakingTierTests(unittest.TestCase):
+    """Online matchmaking tier selector in ``TeamSelectionDialog`` (pending issue 89)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def make_dialog(self, **kwargs):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        settings = QSettings(os.path.join(tmp, 'settings.ini'), QSettings.IniFormat)
+        with contextlib.redirect_stdout(io.StringIO()):
+            dlg = TeamSelectionDialog(settings=settings, **kwargs)
+        self.addCleanup(dlg.done, 0)
+        return dlg
+
+    @quiet
+    def test_online_dialog_allows_play_up_blocks_play_down_and_resets_on_tier_change(self):
+        dlg = self.make_dialog(online=True)
+        self.assertFalse(dlg.lbl_match_tier.isHidden())
+        self.assertFalse(dlg.combo_match_tier.isHidden())
+        self.assertEqual(dlg.match_tier(), 'ou')
+        self.assertTrue(dlg.lbl_match_warn.isHidden())
+        # OU team cannot select UU.
+        uu_idx = dlg.combo_match_tier.findData('uu')
+        self.assertGreaterEqual(uu_idx, 0)
+        self.assertFalse(dlg.combo_match_tier.model().item(uu_idx).isEnabled())
+        self.assertIn('不可低于队伍分级', dlg.combo_match_tier.itemText(uu_idx))
+        # OU team can select Ubers with amber recommendation warning.
+        dlg.combo_match_tier.setCurrentIndex(dlg.combo_match_tier.findData('ubers'))
+        self.assertEqual(dlg.match_tier(), 'ubers')
+        self.assertFalse(dlg.lbl_match_warn.isHidden())
+        self.assertIn('推荐选择更低分级（OU）', dlg.lbl_match_warn.text())
+        self.assertEqual(dlg.lbl_rule_tier.text(), '分级 OU → 匹配 Ubers')
+        # Switching team tier resets match tier back to same tier (never silently playing up).
+        dlg.combo_tier.setCurrentIndex(dlg.combo_tier.findData('uu'))
+        self.assertEqual(dlg.match_tier(), 'uu')
+        self.assertTrue(dlg.lbl_match_warn.isHidden())
+        self.assertEqual(dlg.lbl_rule_tier.text(), '分级 UU')
+        # Explicitly choosing OU for a UU team emits PRESET|<id>|ou.
+        uu_id = dlg.presets_shown()[0]
+        dlg.select_preset(uu_id)
+        dlg.combo_match_tier.setCurrentIndex(dlg.combo_match_tier.findData('ou'))
+        self.assertIn('推荐选择更低分级（UU）', dlg.lbl_match_warn.text())
+        self.assertEqual(dlg.lbl_rule_tier.text(), '分级 UU → 匹配 OU')
+        dlg._on_ok()
+        team = dlg.get_setup().team
+        self.assertEqual((team.tier, team.match_tier, team.preset_id), ('uu', 'ou', uu_id))
+        self.assertEqual(team.to_wire(), 'PRESET|%d|ou' % uu_id)
+
+        # Offline dialog hides matchmaking tier completely.
+        offline = self.make_dialog(choose_opponent=True, online=False)
+        self.assertTrue(offline.lbl_match_tier.isHidden())
+        self.assertTrue(offline.combo_match_tier.isHidden())
+        self.assertIsNone(offline.match_tier())
+
+    @quiet
+    def test_embedded_dialog_toggles_matchmaking_tier_between_pve_and_pvp(self):
+        dlg = self.make_dialog(embedded=True)
+        # Starts in PvE: matchmaking tier hidden.
+        self.assertTrue(dlg.lbl_match_tier.isHidden())
+        self.assertIsNone(dlg.match_tier())
+        # Switch to PvP: matchmaking tier shown.
+        dlg.show_opponent(False)
+        self.assertFalse(dlg.lbl_match_tier.isHidden())
+        self.assertEqual(dlg.match_tier(), dlg.tier())
+        dlg.combo_tier.setCurrentIndex(dlg.combo_tier.findData('uu'))
+        dlg.combo_match_tier.setCurrentIndex(dlg.combo_match_tier.findData('ou'))
+        self.assertEqual(dlg.match_tier(), 'ou')
+        # Switch to PvE and back to PvP: follows team tier cleanly.
+        dlg.show_opponent(True)
+        self.assertIsNone(dlg.match_tier())
+        self.assertEqual(dlg.lbl_rule_tier.text(), '分级 UU')
+        dlg.show_opponent(False)
+        self.assertEqual(dlg.match_tier(), 'ou')
+        self.assertEqual(dlg.lbl_rule_tier.text(), '分级 UU → 匹配 OU')
+
+
 if __name__ == '__main__':
     unittest.main()

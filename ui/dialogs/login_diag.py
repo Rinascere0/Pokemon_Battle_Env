@@ -3,16 +3,25 @@
 an empty user name, or a port that is not a whole number from 1 to 65535, is pointed
 out in the dialog itself, which stays open with everything as it was typed."""
 import sys
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QPushButton, QDialog,
+from PyQt5.QtGui import QStandardItem, QStandardItemModel
+from PyQt5.QtWidgets import (QApplication, QComboBox, QMainWindow, QPushButton, QDialog,
                              QLabel, QLineEdit, QVBoxLayout, QHBoxLayout,
                              QMessageBox, QWidget)
 from PyQt5.QtCore import Qt
 
+from data.teams import TIERS, TIER_LABELS, TIER_RANK, can_play_in_tier
+from ui.setup_choices import tier_mismatch_notice_zh
+
+
 class LoginDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, team_tier=None, match_tier=None):
         super().__init__(parent)
         self.setWindowTitle("用户登录")
-        self.setMinimumWidth(300)
+        self.setMinimumWidth(340)
+        self._team_tier = team_tier if team_tier in TIERS else None
+        self.lbl_team_tier = None
+        self.combo_match_tier = None
+        self.lbl_tier_warn = None
 
         # 创建用户名和密码输入框
         self.username_label = QLabel("用户名:")
@@ -64,6 +73,45 @@ class LoginDialog(QDialog):
         port_layout.addWidget(self.port_edit)
         main_layout.addLayout(port_layout)
 
+        # Optional matchmaking tier selector when team_tier is known (pending issue 89):
+        # lower-tier teams may play up (with a lower-tier recommendation), higher-tier teams may not play down.
+        if self._team_tier is not None:
+            tier_info = QHBoxLayout()
+            tier_info.addWidget(QLabel("队伍分级:"))
+            self.lbl_team_tier = QLabel(TIER_LABELS[self._team_tier])
+            tier_info.addWidget(self.lbl_team_tier)
+            tier_info.addStretch()
+            main_layout.addLayout(tier_info)
+
+            match_row = QHBoxLayout()
+            match_row.addWidget(QLabel("匹配分级:"))
+            self.combo_match_tier = QComboBox()
+            self.combo_match_tier.setAccessibleName("匹配分级")
+            model = QStandardItemModel(self.combo_match_tier)
+            for name in TIERS:
+                allowed = can_play_in_tier(self._team_tier, name)
+                label = TIER_LABELS[name] if allowed else '%s（不可低于队伍分级）' % TIER_LABELS[name]
+                item = QStandardItem(label)
+                item.setData(name, Qt.UserRole)
+                if not allowed:
+                    item.setFlags(item.flags() & ~Qt.ItemIsEnabled)
+                model.appendRow(item)
+            self.combo_match_tier.setModel(model)
+            initial = match_tier if (match_tier in TIERS and can_play_in_tier(self._team_tier, match_tier)) else self._team_tier
+            idx = self.combo_match_tier.findData(initial)
+            if idx >= 0:
+                self.combo_match_tier.setCurrentIndex(idx)
+            match_row.addWidget(self.combo_match_tier, 1)
+            main_layout.addLayout(match_row)
+
+            self.lbl_tier_warn = QLabel()
+            self.lbl_tier_warn.setWordWrap(True)
+            self.lbl_tier_warn.setStyleSheet("color: #b45309;")
+            self.lbl_tier_warn.setVisible(False)
+            main_layout.addWidget(self.lbl_tier_warn)
+            self.combo_match_tier.currentIndexChanged.connect(self._update_tier_warning)
+            self._update_tier_warning()
+
         main_layout.addWidget(self.error_label)
 
         # 添加按钮
@@ -78,6 +126,20 @@ class LoginDialog(QDialog):
         # 连接信号和槽：确定先校验，通过才关闭
         self.ok_button.clicked.connect(self._accept_if_valid)
         self.cancel_button.clicked.connect(self.reject)
+
+    def _update_tier_warning(self):
+        if self.combo_match_tier is None or self.lbl_tier_warn is None:
+            return
+        chosen = self.combo_match_tier.currentData()
+        notice = tier_mismatch_notice_zh(self._team_tier, chosen)
+        self.lbl_tier_warn.setText(notice)
+        self.lbl_tier_warn.setVisible(bool(notice))
+
+    def match_tier(self):
+        """Selected online matchmaking tier when ``team_tier`` was provided, else None."""
+        if self.combo_match_tier is None:
+            return None
+        return self.combo_match_tier.currentData()
 
     def problem(self):
         """表单哪里还不能接受；可以接受时返回空串。端口留空按默认的 12345 算。"""

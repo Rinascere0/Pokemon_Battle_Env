@@ -165,6 +165,11 @@ class WhatTheServerSendsTests(unittest.TestCase):
         self.assertEqual(protocol.refused('name', 'alice')['text'], 'User: alice is already online!')
         self.assertEqual(protocol.refused('password', 'alice')['text'], 'Wrong Password for user: alice!')
         self.assertEqual(protocol.refused('login')['reason'], 'login')
+        self.assertEqual(protocol.refused('tier')['text'],
+                         'Team tier is not allowed in the requested matchmaking tier')
+        self.assertEqual(protocol.refused('tier', 'alice', 'OU team cannot enter UU'),
+                         {'type': 'refused', 'reason': 'tier', 'text': 'OU team cannot enter UU'})
+        self.assertIn('tier', protocol.REASONS)
         self.assertTrue(protocol.old_client_line('version').startswith(b'~'))      # what a window of before shows as it is
         self.assertFalse(protocol.old_client_line('version').endswith(b'\n'))
 

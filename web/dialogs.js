@@ -198,9 +198,46 @@
 
   // ---- the login dialog: LoginDialog -------------------------------------------------------
 
-  function login() {
+  function login(options) {
+    options = options || {};
     return open('用户登录', function (body, dialog) {
-      var config = PBE.config;
+      var config = PBE.config, S = PBE.setup;
+      var team_tier = options.team_tier || null;
+      var show_tier = !!(team_tier && S && S.tierRank(team_tier, config) !== undefined);
+      var match_select = null, tier_warn = null;
+
+      if (show_tier) {
+        var team_row = el('div', 'q-row', body);
+        var team_label = el('label', '', team_row);
+        team_label.textContent = '队伍分级:';
+        var team_value = el('span', 'q-static', team_row);
+        team_value.textContent = S.tierLabel(team_tier, config);
+
+        var match_row = el('div', 'q-row', body);
+        var match_label = el('label', '', match_row);
+        match_label.textContent = '匹配分级:';
+        match_select = el('select', 'q-edit', match_row);
+        match_select.setAttribute('aria-label', '匹配分级');
+        match_select.title = '联机排队的分级：低分级队伍可跨级挑战更高分级（不推荐），高分级队伍不可进低分级。';
+        S.matchTierOptions(team_tier, config).forEach(function (item) {
+          var one = el('option', '', match_select);
+          one.value = item.name;
+          one.textContent = item.text;
+          one.disabled = !item.allowed;
+        });
+        var wanted = (options.match_tier && S.canPlayInTier(team_tier, options.match_tier, config))
+          ? options.match_tier : team_tier;
+        match_select.value = wanted;
+        tier_warn = el('div', 'q-tier-warn', body);
+        function update_tier_warn() {
+          var text = S.tierMismatchNotice(team_tier, match_select.value, config);
+          tier_warn.textContent = text;
+          tier_warn.classList.toggle('show', !!text);
+        }
+        match_select.onchange = update_tier_warn;
+        update_tier_warn();
+      }
+
       var username = field(body, '用户名:', 'text', '');
       username.autocomplete = 'username';
       var password = field(body, '密码:', 'password', '');
@@ -234,8 +271,10 @@
       function accept() {
         var fault = problem();
         if (!fault) {
-          dialog.finish({username: username.value.trim(), password: password.value,
-                         host: host.value.trim() || '127.0.0.1', port: typedPort()});
+          var result = {username: username.value.trim(), password: password.value,
+                        host: host.value.trim() || '127.0.0.1', port: typedPort()};
+          if (match_select) result.match_tier = match_select.value;
+          dialog.finish(result);
           return;
         }
         error.textContent = fault.text;

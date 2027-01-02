@@ -142,6 +142,7 @@
   color: var(--muted); background-color: var(--surface); border: 1px solid var(--border); border-radius: 11px;
   font-family: var(--fonts); font-size: 12px; line-height: 20px; text-align: left;
 }
+.lb-chip[data-tone="warn"] { color: #E2BE68; background-color: rgba(226, 190, 104, 0.14); border-color: rgba(226, 190, 104, 0.55); }
 .lb-chip[data-tone="bad"] { color: #F0A3AA; background-color: rgba(220, 112, 121, 0.13); border-color: rgba(220, 112, 121, 0.55); }
 button.lb-chip { cursor: pointer; }
 button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }

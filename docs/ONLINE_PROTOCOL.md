@@ -27,11 +27,11 @@
 
 | 方向 | `type` | 带什么 |
 |---|---|---|
-| 客户端 → 服务器 | `login` | `version`（整数，现在是 2）、`user`、`password`、`team`（队伍的线上形式：`RANDOM`、`RANDOM\|分级`、`PRESET\|编号`、`TEXT\|分级\|base64`）。回来的时候再带 `game` 和 `seq`：它处理到的最后一帧的序号 |
+| 客户端 → 服务器 | `login` | `version`（整数，现在是 2）、`user`、`password`、`team`（队伍的线上形式：`RANDOM`、`RANDOM\|分级`、`PRESET\|编号`、`TEXT\|分级\|base64`；低分级跨级挑战高分级时在末尾追加可选的 `\|匹配分级`，如 `PRESET\|392\|ou`、`RANDOM\|uu\|ou`、`TEXT\|uu\|base64\|ubers`）。回来的时候再带 `game` 和 `seq`：它处理到的最后一帧的序号 |
 | | `answer` | `game`、`request`（它回答的那一问的编号）、`action`：`{"type": 整数, "item": 整数}`（招式的序号或队伍里的位置，0 到 4、0 到 5） |
 | | `surrender` | `game` |
-| | `rematch` | `game`（打完的那一局）、`team`（不带，或者 `null`，就是 `RANDOM`） |
-| 服务器 → 客户端 | `refused` | `reason`（`version`、`login`、`name`、`password`）、`text`（一句说明）。发完就关掉连接 |
+| | `rematch` | `game`（打完的那一局）、`team`（不带，或者 `null`，就是 `RANDOM`；同 `login` 支持可选的 `\|匹配分级` 后缀） |
+| 服务器 → 客户端 | `refused` | `reason`（`version`、`login`、`name`、`password`、`tier`）、`text`（一句说明）。发完就关掉连接 |
 | | `hello` | `game`、`seat`。新入座的时候发；重赛进了新的一局，也发 |
 | | `events` | `seq`、`log`（这一条的战报）、`state`（这一刻的观察值）；带节拍的时候有 `beat`（联机的对局现在不开动画，用不到） |
 | | `request` | `seq`、`request`：`{"id": 这一问的编号, "kind": "lead" \| "move" \| "switch"}`、`legal`（这个座位现在能交什么）、`state` |
@@ -44,21 +44,22 @@
 - **`legal`** 的样子：`{"moves": [{"may": true, "why": null}, …四个], "mega": false, "z": [false, …四个], "struggle": false, "switch": {"may": true, "why": null}, "bench": [{"may": …, "why": …}, …五个]}`（`engine.legality.legal` 的答案，`why` 是不能交的原因，没有就是 `null`）。
 - **序号。** 每个座位自己的一列，从 1 起：`events`、`request`、`end` 每一帧加一，都进这个座位的缓冲。`hello`、`resume`、`refused`、`notice` 没有序号。请求的编号（`request` 里的 `id`）是会话里那一问的编号，引擎每一问加一，和帧的序号不是一回事。
 - **校验。** 服务器不信任客户端：`login` 里版本不是整数、名字不是 1 到 256 个字符的字符串、口令不是不超过 1024 个字符的字符串、队伍不是字符串，都按读不懂的登录帧处理；带了 `game`、`seq` 的，两个都要是非负整数。`answer` 的 `game` 不是这个座位的对局，或者 `action` 不是两个规定范围内的整数，丢掉并在控制台上说一声；再往下见 3.4。`surrender`、`rematch` 的 `game` 不是这个座位的对局，一样。
-- **拒绝的四句话。**
+- **拒绝的五句话。**
 
   | `reason` | 什么时候 | `text` |
   |---|---|---|
   | `version` | 登录帧的 `version` 不是 2 | `This server speaks the online protocol version 2: update your client` |
-  | `login` | 第一帧读不懂，或者不是 `login` | `Invalid login frame` |
+  | `login` | 第一帧读不懂，或者不是 `login`（或队伍串格式非法） | `Invalid login frame`（或具体格式错误） |
   | `name` | 这个名字已经在网上（一个名字同时只能在线一次） | `User: <名字> is already online!` |
   | `password` | 口令不对（新名字就地建账号，什么口令都行；之后再登录要对得上） | `Wrong Password for user: <名字>!` |
+  | `tier` | 队伍自身分级高于请求的匹配分级（例如 OU 队请求进 UU，或 Ubers 队请求进 OU/UU） | 具体说明（如 `OU team cannot play in UU tier (lowest allowed: OU)`）；重赛时降级改发 `notice` 拒绝入队 |
 
 - **第 1 版的客户端。** 它发来的第一行以 `$` 开头、没有行尾（`$用户名$口令|TEAM|队伍`），读不了帧。服务器给它第 1 版拒绝时的那一行——`~` 加上 `version` 那句话、没有行尾——然后关掉连接；它的窗口把这一行原样显示在战报里。
 
 ## 3. 服务器怎么做
 
 1. **登录。** 登录帧在读到它的那一步处理完（事件循环的线程上），不为连接起线程，也没有"只等三秒"：帧什么时候到就什么时候入座。口令照旧查 Redis。**口令不打印**：服务器只打印谁登录了，客户端什么都不打印（原第 73 条的前一点）。
-2. **入座。** 这个名字没有座位：放进等着对手的那一局，没有就开一局；回一帧 `hello`。第二个客户端入座时，服务器为这一局开一个会话（[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4b、4d 两节），对局从此由会话在它自己的线程上打，两个座位都是 `session/human.py` 的 `Person`。
+2. **按匹配分级入座与等待断线清理（原第 89、163 条）。** 服务器按分级顺序 `uu < ou < ubers` 为每个匹配分级维护一个等待队列（`waiting_games[match_tier]`）：低分级队伍可跨级进入更高分级队列（例如 UU 队带 `|ou` 进入 OU 队列，与 OU 对手配对，服务器保留该队列的 `match_tier` 不被拉低，并向跨级玩家发送一条 `notice` 提示推荐更低分级）；高分级队伍不可降级进入低分级队列（登录回 `refused('tier')`，重赛回 `notice`）。无分级旧串进入 `None` 队列，保持向后兼容。仅当该队列凑齐 2 名玩家（`len(game.players) == 2`）时才移出等待表并启动会话；若玩家在等待对手期间断线，`remove_player_timeout` 会清掉断线套接字并在等待局变空时将其从 `waiting_games`、`games`、`game_clients` 移除，避免后续两名玩家被分进两局。新入座或重赛成局时发 `hello`。第二个客户端入座时，服务器为这一局开一个会话（[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4b、4d 两节），对局从此由会话在它自己的线程上打，两个座位都是 `session/human.py` 的 `Person`。
 3. **发给座位的每一帧都留下。** 会话让对局告诉座位什么（`Game.send_log`、`update`），服务器就在那一刻把它写成帧、编上号、放进这个座位的缓冲，再写到它的连接上；写是在座位的那把锁里做的。缓冲跟着座位的记录走，对局从服务器上拿下之后还在，所以对局结束了才回来的也补得到。
 4. **回来的客户端。** 登录帧里的名字有座位（它离开过），把座位交给这条新连接，然后：先按次序补上它没收到的帧——登录帧带了这一局的 `game` 和 `seq` 就只补 `seq` 之后的，否则（新的进程、页面刷新过）都补；其中 `request` 帧只补这个座位现在被问、并且它还没有答的那一问，答过的 `request` 帧不补（PR #92，见第 5 节）——最后一帧是 `resume`，说这个座位现在的处境。两样都在那把锁里做，次序不会乱。离开超过两分钟的座位早被拿出来了（和第 1 版一样），这时它就是新客户端。见第 5 节。
 5. **答案、认输、重赛。**
@@ -117,4 +118,3 @@
 ## 8. 还没有做的
 
 - **明文传输。** 登录帧里的口令、线上的所有东西都没有加密（[`PENDING_ISSUES.md`](PENDING_ISSUES.md) 第 73 条）；要上 TLS 另议。
-- 一个人在等对手的时候离开，之后来的两个客户端会被放进两局（同上，第 163 条）。

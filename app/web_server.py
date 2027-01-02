@@ -86,7 +86,10 @@ from ui.display import Color, names
 from data.keys import icon_key, pkm_to_key
 
 
-from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+from data.teams import (
+    TIERS, TIER_LABELS, TeamParseError,
+    list_preset_team_ids, parse_team_sheet, preset_team_path,
+)
 
 from ui import beats
 from session.game import AI_LEVELS, Game
@@ -94,7 +97,9 @@ from session.match import play as play_local
 from session.play import LATENCY, PlayQueue, Ticker
 from session.session import CRASH
 from ui.preset_catalog import TAGS, load_presets
-from ui.setup_choices import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice
+from ui.setup_choices import (
+    AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice, parse_team_wire,
+)
 from ui import games as lobby_games    # the lobby's games besides the battle: read without Qt, as this module is run
 from ui.team_check import (
     STATS, STATUS_UNCHECKED, STATUS_VALID, check_team, describe_check, dex_key, gender_symbol,
@@ -166,11 +171,11 @@ _FX_IMAGE = re.compile(r'[a-z0-9\-]+\.png\Z')
 _FX_CLIP = re.compile(r'[a-z0-9\-]+\.json\Z')
 _FX_SOUND = re.compile(r'[a-z0-9\-]+\.(wav|ogg|mp3)\Z')
 _FX_SOUND_TYPES = {'wav': 'audio/wav', 'ogg': 'audio/ogg', 'mp3': 'audio/mpeg'}
-_PRESET_WIRE = re.compile(r'PRESET\|\d{1,9}\Z')
-# RANDOM|tier, and TEXT|base64 or TEXT|tier|base64 (TeamChoice.to_wire): the tier is one of
-# TIERS, as the game server reads it; base64 holds no '|', so the two forms cannot be confused
-_RANDOM_WIRE = re.compile(r'RANDOM\|([a-z]+)\Z')
-_TEXT_WIRE = re.compile(r'TEXT\|(?:([a-z]+)\|)?([A-Za-z0-9+/=\r\n]+)\Z')
+_PRESET_WIRE = re.compile(r'PRESET\|\d{1,9}(?:\|[a-z]+)?\Z')
+# RANDOM|tier[|match_tier], and TEXT|[tier|]base64[|match_tier] (TeamChoice.to_wire): the tier is
+# one of TIERS, as the game server reads it; base64 holds no '|', so the forms cannot be confused.
+_RANDOM_WIRE = re.compile(r'RANDOM\|([a-z]*)(?:\|([a-z]+))?\Z')
+_TEXT_WIRE = re.compile(r'TEXT\|(?:([a-z]*)\|)?([A-Za-z0-9+/=\r\n]+)(?:\|([a-z]+))?\Z')
 
 
 def _project_root():
@@ -203,30 +208,36 @@ def team_wire_problem(wire):
 
     The setup dialog of the desktop client has checked the team by the time it is sent;
     a page could send anything, and the game server hands what it reads to the engine.
+    Also enforces tier direction (pending issue 89: lower-tier teams may play up, higher-tier
+    teams may not enter a lower tier).
     """
     if not isinstance(wire, str):
         return 'the team is missing'
     wire = wire.strip()
-    if wire.upper() == 'RANDOM' or _PRESET_WIRE.match(wire):
-        return None
-    match = _RANDOM_WIRE.match(wire)
-    if match:
-        return None if match.group(1) in TIERS else 'there is no such tier'
-    match = _TEXT_WIRE.match(wire)
-    if not match:
+    if not wire:
         return 'the team is not in the wire form'
-    if match.group(1) is not None and match.group(1) not in TIERS:
-        return 'there is no such tier'
-    try:
-        text = base64.b64decode(match.group(2), validate=True).decode('utf-8')
-    except (binascii.Error, UnicodeDecodeError):
-        return 'the team text is not valid'
-    if len(text) > MAX_TEAM_TEXT:
-        return 'the team text is too long'
-    try:
-        parse_team_sheet(text)
-    except TeamParseError as e:
-        return str(e)
+    if wire.upper() == 'RANDOM':
+        return None
+    if wire.upper().startswith('PRESET|'):
+        if not _PRESET_WIRE.match(wire):
+            parts = wire.split('|')
+            if len(parts) >= 2 and parts[1].isdigit() and len(parts[1]) <= 9:
+                parsed = parse_team_wire(wire, strict=True)
+                return parsed['error']
+            return 'the team is not in the wire form'
+    elif wire.upper().startswith('TEXT|') and not _TEXT_WIRE.match(wire):
+        return 'the team is not in the wire form'
+    parsed = parse_team_wire(wire, strict=True)
+    if parsed['error'] is not None:
+        return parsed['error']
+    if parsed['mode'] == 'text':
+        text = parsed['showdown_text']
+        if len(text) > MAX_TEAM_TEXT:
+            return 'the team text is too long'
+        try:
+            parse_team_sheet(text)
+        except TeamParseError as e:
+            return str(e)
     return None
 
 
@@ -1561,7 +1572,7 @@ class WebServer(object):
             'presets': list_preset_team_ids(),
             # the tiers of the setup dialog, each with the presets it puts on offer
             'tiers': [{'name': name, 'label': TIER_LABELS[name], 'presets': list_preset_team_ids(name)}
-                     for name in TIERS],
+                      for name in TIERS],
             'ai_levels': list(AI_LEVELS),
             'ai_labels': dict(AI_LEVEL_LABELS),
             # what the setup dialog says of each level: its name on the list and the note under it

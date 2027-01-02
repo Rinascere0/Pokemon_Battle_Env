@@ -43,7 +43,7 @@ from PyQt5.QtWidgets import (QAbstractButton, QButtonGroup, QFrame, QHBoxLayout,
 from net.ids import Signal
 
 
-from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
+from data.teams import TIERS, TIER_LABELS, TIER_RANK, list_preset_team_ids, preset_tier
 
 from ui import battle_window as client_ui
 from ui.dialogs import setup_theme, team_art, team_selection
@@ -518,6 +518,7 @@ class QuickChip(QWidget):
     HEIGHT, PAD_X = 22, 10
     TONES = {                               # tone: (text, ground, outline)
         'plain': (setup_theme.t('muted'), QColor(setup_theme.t('surface')), QColor(setup_theme.t('border'))),
+        'warn': (setup_theme.t('warning'), _with_alpha(setup_theme.t('warning'), 0.14), _with_alpha(setup_theme.t('warning'), 0.55)),
         'bad': ('#F0A3AA', _with_alpha(setup_theme.t('danger'), 0.13), _with_alpha(setup_theme.t('danger'), 0.55)),
     }
     clicked = pyqtSignal()
@@ -1288,6 +1289,10 @@ class LobbyWindow(QMainWindow):
         level = d.ai_level()
         if self.mode == 'pvp':
             self._chip('登录后由服务器配对')
+            match = d.match_tier()
+            if match in TIER_RANK and d.tier() in TIER_RANK and TIER_RANK[match] > TIER_RANK[d.tier()]:
+                self._chip('跨分级匹配 %s · 推荐 %s' % (TIER_LABELS[match], TIER_LABELS[d.tier()]),
+                           tone='warn', actionable=True)
         elif level is not None and level != 'genius':
             self._chip('对手 %s（默认 Genius）' % AI_LEVEL_NAMES.get(level, level))
         self.btn_start.setText(START_TEXT[self.mode])
@@ -1390,19 +1395,22 @@ class LobbyWindow(QMainWindow):
         connects with the team; why the server cannot be reached -- or turns this login away: an account is
         online once -- is said in that window's log, as it is there."""
         self._refresh_quick()
-        login = LoginDialog(self)
+        team_tier = setup.team.effective_team_tier()
+        login = LoginDialog(self, team_tier=team_tier, match_tier=setup.team.match_tier)
         if not login.exec_():
             self.launch_state = 'idle'
             self.setup.rearm()                # the set-up was not used
             self._refresh_quick()
             return
         username, password, host, port = login.get_user_info()
+        chosen_match = login.match_tier()
+        team = setup.team.with_match_tier(chosen_match) if chosen_match in TIERS else setup.team
         client = Client(0)
         window = BattleWindow(client, 0, online=True, embedded=True)
         window.closing.connect(self._window_closing)
         window.flush_ui()                 # the prompt says what the seat knows before the first message (issue 155)
         try:
-            client.set_pending_team_choice(setup.team)
+            client.set_pending_team_choice(team)
             client.connect_to_server(host, int(port), username, password)   # the dialog checked the port
             # connectToHost is asynchronous: the window says so until it is connected or failed
             window.connect_button.setText('Connecting...')

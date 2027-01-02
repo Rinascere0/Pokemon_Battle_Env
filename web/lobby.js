@@ -127,6 +127,10 @@
     }
     if (mode === 'pvp') {
       out.push({text: PAIRED, tone: 'plain', actionable: false});
+      if (d.matchTier && d.matchTier !== d.tier && S.canPlayInTier(d.tier, d.matchTier, config)) {
+        out.push({text: '跨分级匹配 ' + tierLabel(config, d.matchTier) + ' · 推荐 ' + tierLabel(config, d.tier),
+                  tone: 'warn', actionable: true});
+      }
     } else if (d.aiLevel && d.aiLevel !== 'genius') {
       out.push({text: '对手 ' + aiName(config, d.aiLevel) + '（默认 Genius）', tone: 'plain', actionable: false});
     }

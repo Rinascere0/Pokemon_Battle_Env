@@ -77,6 +77,9 @@
 .q-edit:disabled { border-color: #d1d1d1; background: #e6e6e6; color: #6d6d6d; }
 .q-error { display: none; margin: 2px 0 8px; color: #d32f2f; white-space: pre-line; }
 .q-error.show { display: block; }
+.q-tier-warn { display: none; margin: 2px 0 8px; color: #b45309; white-space: pre-line; font-size: 12px; }
+.q-tier-warn.show { display: block; }
+select.q-edit { height: 25px; }
 .q-button {
   min-width: 75px;
   height: 23px;

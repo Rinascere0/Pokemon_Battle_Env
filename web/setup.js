@@ -326,6 +326,50 @@
     var named = preset.label && preset.label !== 'Team #' + preset.tid;
     return '#' + pad3(preset.tid) + (named ? ' ' + preset.label : '');
   }
+
+  // Online matchmaking tier hierarchy (data/teams.py TIER_ORDER / TIER_RANK, pending issue 89):
+  // lower-tier teams may play up in a higher tier (with a lower-tier recommendation), never down.
+  var TIER_ORDER = ['uu', 'ou', 'ubers'];
+  var TIER_LABELS = {ou: 'OU', ubers: 'Ubers', uu: 'UU'};
+  var TIER_RANK = {uu: 0, ou: 1, ubers: 2};
+  function tierLabel(name, config) {
+    var list = config && config.tiers;
+    if (list) {
+      for (var i = 0; i < list.length; i++) if (list[i].name === name) return list[i].label;
+    }
+    return TIER_LABELS[name] || String(name || '');
+  }
+  function tierRank(name, config) {
+    var list = config && config.tiers;
+    if (list) {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].name === name && typeof list[i].rank === 'number') return list[i].rank;
+      }
+    }
+    return TIER_RANK[name];
+  }
+  function canPlayInTier(teamTier, matchTier, config) {
+    var own = tierRank(teamTier, config), target = tierRank(matchTier, config);
+    return own !== undefined && target !== undefined && own <= target;
+  }
+  function allowedMatchTiers(teamTier, config) {
+    return TIER_ORDER.filter(function (name) { return canPlayInTier(teamTier, name, config); });
+  }
+  function tierMismatchNotice(teamTier, matchTier, config) {
+    var own = tierRank(teamTier, config), target = tierRank(matchTier, config);
+    if (own === undefined || target === undefined || target <= own) return '';
+    return '当前队伍为 ' + tierLabel(teamTier, config) + ' 分级，跨分级进入 ' +
+      tierLabel(matchTier, config) + '：推荐选择更低分级（' + tierLabel(teamTier, config) + '）。';
+  }
+  function matchTierOptions(teamTier, config) {
+    return TIER_ORDER.map(function (name) {
+      var allowed = canPlayInTier(teamTier, name, config);
+      var label = tierLabel(name, config);
+      return {name: name, label: label, allowed: allowed,
+              text: allowed ? label : label + '（不可低于队伍分级）'};
+    });
+  }
+
   // the arrow a combo box has (ComboBox.paintEvent): the same one on the lobby's combos
   var ARROW = '<svg width="9" height="7" viewBox="0 0 9 7" aria-hidden="true" focusable="false">' +
     '<path d="M0.8 1.8L4.5 5.2L8.2 1.8" fill="none" stroke="currentColor" stroke-width="1.6" ' +
@@ -334,6 +378,10 @@
   PBE.setup = {
     TOKENS: TOKENS, MODES: MODES, SOURCE_ORDER: SOURCE_ORDER, SOURCE_LABELS: SOURCE_LABELS,
     SORT_LABELS: SORT_LABELS, EMPTY_HINTS: EMPTY_HINTS, CHECK_SCOPE: CHECK_SCOPE, STATS: STATS,
+    TIER_ORDER: TIER_ORDER, TIER_LABELS: TIER_LABELS, TIER_RANK: TIER_RANK,
+    tierLabel: tierLabel, tierRank: tierRank, canPlayInTier: canPlayInTier,
+    allowedMatchTiers: allowedMatchTiers, tierMismatchNotice: tierMismatchNotice,
+    matchTierOptions: matchTierOptions,
     token: token, contrast: contrast, typeColor: typeColor, textOn: textOn, icon: icon,
     tokensOf: tokensOf, matches: matches, order: order,
     invalidTitle: invalidTitle, statusOf: statusOf, setImage: setImage,
@@ -403,8 +451,10 @@
       // ---- what is chosen (the fields of TeamSelectionDialog) ---------------------------
       // The opponent's level is on offer against the computer, and in a page by the lobby's mode
       var choose_opponent = !!options.choose_opponent || embedded;
+      var online = !!options.online || embedded;     // whether online matchmaking tier can be offered
       var notify = options.changed || function () {}; // a page: the lobby draws its quick area again
       var opponent_shown = choose_opponent;          // show_opponent: online it is not on offer
+      var current_match_tier = null;                 // remembered matchmaking tier while switching modes
       var locked_tier = options.tier || null;        // the tier of a game decided before the dialog opened
       var file_name = null, file_text = null;
       var random_id = null, random_tier = null;
@@ -461,6 +511,7 @@
         var one = el('option', '', select);
         one.value = value;
         one.textContent = label;
+        return one;
       }
 
       // -- the left column: the rules, the opponent, the source
@@ -474,7 +525,11 @@
       tier_select.title = '这一局双方的队伍都来自这个分级：预置队伍只列它的，电脑对手和随机队伍也从里面抽。';
       line('span', 'field-label', '模式', form);
       line('span', 'field-value', '单打 6v6 · Lv.100', form);
+      var match_label = line('span', 'field-label', '匹配分级', form);
+      var match_tier_select = combo(form, '匹配分级');
+      match_tier_select.title = '联机排队的分级：低分级队伍可跨级挑战更高分级（不推荐），高分级队伍不可进低分级。';
       var tier_note = line('div', 'field-note', '预置队伍、随机队伍和电脑对手的队伍都来自这个分级。', side);
+      var match_warn = line('div', 'field-note warn hidden', '', side);
 
       var opponent = null, ai_note = null, ai_title = null;
       if (choose_opponent) {
@@ -946,9 +1001,55 @@
 
       // ---- the tier and the opponent ---------------------------------------------------------
 
+      function match_tier_shown() {
+        return online && !opponent_shown;
+      }
+      function match_tier() {
+        return match_tier_shown() ? match_tier_select.value : null;
+      }
+      function update_match_warn() {
+        var text = match_tier_shown()
+          ? S.tierMismatchNotice(tier_select.value, match_tier_select.value, config)
+          : '';
+        match_warn.textContent = text;
+        match_warn.classList.toggle('hidden', !text);
+      }
+      function sync_match_tiers() {
+        var shown = match_tier_shown();
+        match_label.classList.toggle('hidden', !shown);
+        match_tier_select.parentNode.classList.toggle('hidden', !shown);
+        var team_tier = tier_select.value;
+        var wanted = (current_match_tier && S.canPlayInTier(team_tier, current_match_tier, config))
+          ? current_match_tier : team_tier;
+        while (match_tier_select.firstChild) match_tier_select.removeChild(match_tier_select.firstChild);
+        S.matchTierOptions(team_tier, config).forEach(function (item) {
+          var one = option(match_tier_select, item.name, item.text);
+          one.disabled = !item.allowed;
+        });
+        match_tier_select.value = wanted;
+        current_match_tier = wanted;
+        update_match_warn();
+        if (locked_tier === null) {
+          tier_note.textContent = shown
+            ? '联机按匹配分级配对：低分级队伍可越级挑战高分级，高分级不可降级。'
+            : '预置队伍、随机队伍和电脑对手的队伍都来自这个分级。';
+        }
+      }
+      function on_match_tier_change() {
+        var team_tier = tier_select.value;
+        var chosen = match_tier_select.value;
+        current_match_tier = (chosen && chosen !== team_tier && S.canPlayInTier(team_tier, chosen, config))
+          ? chosen : null;
+        update_match_warn();
+        update_summary();
+        notify();
+      }
+
       function on_tier_change() {
         var before = selected;
+        current_match_tier = null;
         fill_presets(before);
+        sync_match_tiers();
         update_summary();
         refresh();
         if (before !== null && preset_ids.indexOf(before) < 0) {
@@ -960,7 +1061,10 @@
       }
       function update_summary() {
         var info = tier_of(tier_select.value);
-        rule_tier.textContent = '分级 ' + info.label;
+        var match_name = match_tier();
+        rule_tier.textContent = (match_name && match_name !== info.name)
+          ? '分级 ' + info.label + ' → 匹配 ' + S.tierLabel(match_name, config)
+          : '分级 ' + info.label;
         random_label.textContent = preset_ids.length
           ? '从 ' + info.label + ' 的 ' + preset_ids.length + ' 套预置队伍里随机抽一套'
           : '这个分级没有预置队伍，抽不出随机队伍';
@@ -983,6 +1087,8 @@
         [ai_title, opponent.parentNode, ai_note, rule_ai].forEach(function (one) {
           one.classList.toggle('hidden', !flag);
         });
+        sync_match_tiers();
+        update_summary();
         paste_note.textContent = S.pastedHint(flag);
         random_hint.textContent = S.randomNote(flag);
         start.textContent = S.startText(flag, !!options.choose_opponent, embedded);
@@ -1334,6 +1440,10 @@
         if (name === 'preset') team = new PBE.TeamChoice({mode: 'preset', preset_id: tid, tier: game_tier});
         else if (name === 'random') team = new PBE.TeamChoice({mode: 'random', preset_id: tid, tier: game_tier});   // drawn, and shown
         else team = new PBE.TeamChoice({mode: 'text', showdown_text: checked_text, tier: game_tier});
+        var chosen_match = match_tier();
+        if (chosen_match && chosen_match !== team.effective_team_tier()) {
+          team = team.with_match_tier(chosen_match);
+        }
         var level = ai_level();
         setup = {team: team, ai_level: level};
         remember_choice(name, team, level);
@@ -1390,6 +1500,7 @@
         synced = signature;
         hide_detail();
         clear_filter();
+        current_match_tier = null;
         restore();
         refresh(true);
         update_actions();
@@ -1629,6 +1740,7 @@
       }
 
       tier_select.onchange = on_tier_change;
+      match_tier_select.onchange = on_match_tier_change;
       if (opponent) opponent.onchange = function () { update_ai_note(); update_summary(); notify(); };
       search.oninput = function () {
         sync_search();
@@ -1798,9 +1910,9 @@
           names[tid] = S.presetLabel(preset_of(tid));
           tiers_of[tid] = tier_of_preset(tid);
         });
-        return {tier: tier_select.value, source: mode(), shown: shown_preset(), favourites: favourites.slice(),
-                recent: recent.slice(), pasted: paste.value, file: file_name, check: check.status,
-                aiLevel: ai_level(), opponentShown: opponent_shown, canSubmit: can_submit(),
+        return {tier: tier_select.value, matchTier: match_tier(), source: mode(), shown: shown_preset(),
+                favourites: favourites.slice(), recent: recent.slice(), pasted: paste.value, file: file_name,
+                check: check.status, aiLevel: ai_level(), opponentShown: opponent_shown, canSubmit: can_submit(),
                 labels: names, tiers: tiers_of};
       }
       function select_preset_from_lobby(tid) {
@@ -1815,6 +1927,14 @@
         state: state,
         setTier: function (name) {                // the dialog's own choice: everything it does then is done
           if (tier_of(name).name !== tier_select.value) { tier_select.value = tier_of(name).name; on_tier_change(); }
+        },
+        setMatchTier: function (name) {
+          var team_tier = tier_select.value;
+          var target = S.canPlayInTier(team_tier, name, config) ? name : team_tier;
+          if (match_tier_select.value !== target) {
+            match_tier_select.value = target;
+            on_match_tier_change();
+          }
         },
         show_opponent: show_opponent,
         canSubmit: can_submit,
@@ -1866,6 +1986,7 @@
           opponent.value = levels.indexOf(level) >= 0 ? level : (levels.indexOf('genius') >= 0 ? 'genius' : levels[0]);
         }
         choose(last);
+        sync_match_tiers();
         update_summary();
         update_ai_note();
       }

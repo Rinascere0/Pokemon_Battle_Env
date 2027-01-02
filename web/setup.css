@@ -124,6 +124,7 @@
 .field-label { color: var(--muted); }
 .field-value { color: var(--ink); }
 .field-note { color: var(--muted); font-size: var(--pt-8); line-height: 1.35; }
+.field-note.warn { color: var(--warn); }
 
 .su-combo { position: relative; display: inline-flex; min-width: 0; width: 100%; color: var(--ink); flex: none; align-items: center; }
 .su-combo select {
@@ -134,6 +135,7 @@
 .su-combo select:hover:enabled { background-color: #2A3444; border-color: #4A5A74; }
 .su-combo select:focus { border-color: var(--accent); }
 .su-combo select:disabled { color: rgba(150, 162, 181, 0.6); background-color: var(--surface); }
+.su-combo select option:disabled { color: rgba(150, 162, 181, 0.45); }
 .su-combo > .su-art { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--ink); }
 .su-combo.locked > .su-art { color: var(--muted); }                  /* the arrow: muted while it cannot be changed */
 
@@ -431,10 +433,11 @@
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px;
   }
   /* the generation and the mode are fixed: only what can be chosen is asked (the tier, with
-     the opponent beside it; the section titles are left to the controls themselves) */
+     the opponent or matchmaking tier beside it; the section titles are left to the controls themselves) */
   .side-panel .section-title, .side-panel .field-note, .rule-form > .field-value, .rule-form > .field-label { display: none; }
-  .rule-form { display: flex; align-items: center; gap: 8px; }
-  .rule-form > .field-label:nth-child(3) { display: block; flex: none; }   /* 分级 */
+  .side-panel .field-note.warn { grid-column: 1 / -1; display: block; }
+  .rule-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rule-form > .field-label:nth-child(3), .rule-form > .field-label:nth-child(7) { display: block; flex: none; }   /* 分级、匹配分级 */
   .side-panel > .su-combo { min-width: 0; flex: 1 1 auto; width: auto; }
   .source-list { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .source-item { min-height: 40px; padding: 8px 10px 8px 14px; font-size: 14px; }

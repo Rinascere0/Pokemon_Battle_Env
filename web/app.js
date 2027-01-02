@@ -275,10 +275,21 @@
       app.lobby.gone(replay ? 'replay' : 'battle');   // shows the window's page, and tells page_resized
     }
     if (mode === '2') {
-      PBE.dialogs.login().then(function (login) {
+      var own_tier = setup && setup.team
+        ? (typeof setup.team.effective_team_tier === 'function' ? setup.team.effective_team_tier() : setup.team.tier)
+        : null;
+      var login_opts = setup && setup.team ? {
+        team_tier: own_tier,
+        match_tier: setup.team.match_tier || null,
+      } : null;
+      PBE.dialogs.login(login_opts).then(function (login) {
         if (login === null) {                 // the login was cancelled: the lobby is as it was
           app.lobby.back();
           return;
+        }
+        if (setup && setup.team && login.match_tier && login.match_tier !== own_tier &&
+            typeof setup.team.with_match_tier === 'function') {
+          setup = {team: setup.team.with_match_tier(login.match_tier), ai_level: setup.ai_level};
         }
         open_window(login);
       });

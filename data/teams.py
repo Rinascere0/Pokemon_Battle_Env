@@ -258,7 +258,44 @@ def validate_team_legality(pkms):
 # no tier and meets no other team in a random pair.
 TIERS = ('ou', 'ubers', 'uu')
 TIER_LABELS = {'ou': 'OU', 'ubers': 'Ubers', 'uu': 'UU'}
+# Power order from lowest to highest: a team may play in its own tier or any higher tier
+# (e.g. a UU team may enter OU or Ubers), never in a lower tier (e.g. OU cannot enter UU).
+TIER_ORDER = ('uu', 'ou', 'ubers')
+TIER_RANK = {tier: rank for rank, tier in enumerate(TIER_ORDER)}
 PRESET_TIERS = {'ou': (1, 152), 'ubers': (153, 391), 'uu': (392, 501)}    # first and last id, both included
+
+
+def allowed_match_tiers(team_tier):
+    """Matchmaking tiers a team of ``team_tier`` is allowed to enter, in ascending rank order
+    (``TIER_ORDER``: UU -> OU -> Ubers).  A team may play in its own tier or any higher tier
+    (UU -> UU/OU/Ubers, OU -> OU/Ubers, Ubers -> Ubers).  Untiered (``None``) allows all named tiers."""
+    if team_tier not in TIER_RANK:
+        return tuple(TIER_ORDER)
+    rank = TIER_RANK[team_tier]
+    return tuple(tier for tier in TIER_ORDER if TIER_RANK[tier] >= rank)
+
+
+def can_play_in_tier(team_tier, match_tier):
+    """Whether a team of ``team_tier`` may enter a matchmaking queue of ``match_tier``.
+    Lower-tier teams may play up (e.g. UU in OU/Ubers, OU in Ubers), higher-tier teams may
+    never play down (e.g. OU in UU, Ubers in OU/UU).  Legacy untiered teams (``None``) only
+    enter untiered queues unless paired with an explicit named tier."""
+    if match_tier is None:
+        return team_tier is None
+    if team_tier is None:
+        return match_tier in TIER_RANK
+    if team_tier not in TIER_RANK or match_tier not in TIER_RANK:
+        return False
+    return TIER_RANK[team_tier] <= TIER_RANK[match_tier]
+
+
+def tier_mismatch_notice(team_tier, match_tier):
+    """English recommendation notice when a team enters a higher matchmaking tier than its own,
+    else ``''`` (pending issue 89)."""
+    if team_tier in TIER_RANK and match_tier in TIER_RANK and TIER_RANK[match_tier] > TIER_RANK[team_tier]:
+        return ('Your %s team is playing up in %s; %s tier is recommended for a fairer match.'
+                % (TIER_LABELS[team_tier], TIER_LABELS[match_tier], TIER_LABELS[team_tier]))
+    return ''
 
 
 def preset_tier(tid):
