@@ -217,8 +217,8 @@ class BattleLog:
             elif event == 'add_type':
                 log = '\'s type was added ' + val + '!'
 
-            elif event == 'add_type':
-                log = 'was removed ' + val + ' types!'
+            elif event == 'remove_type':
+                log = 'lost its ' + val + ' type!'
 
             elif event == 'change_ability':
                 log = '\'s ability was suppressed!' if val is None else '\'s ability was changed to ' + val + '!'

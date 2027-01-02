@@ -1,5 +1,6 @@
 import random
 import re
+import unicodedata
 from engine.pokemon import Pokemon
 import pickle
 import os
@@ -34,6 +35,89 @@ _TEAM_META_FIELDS = ('Ability', 'EVs', 'IVs', 'Shiny')
 _TEAM_META_LINE = re.compile(r'^([A-Za-z][A-Za-z ]*?):')
 # ``Nickname (Species) (M) @ Item`` or ``Nickname (Species)``; a lone ``(M)``/``(F)`` is a gender mark
 _TEAM_NICKNAME_LINE = re.compile(r'^(.+?) \(([^()]+)\)((?: \([MF]\))?)?(?: @ (.+))?$')
+# ``Species (M) @ Item`` -> species part + trailing gender/item suffix
+_TEAM_SPECIES_TAIL = re.compile(r'^(.+?)((?: \([MF]\))?(?: @ .+)?)$')
+
+# Showdown also exports default cosmetic / default-battle form suffixes that are omitted from
+# ``cosmeticFormes`` / ``otherFormes`` because the base entry in data/pokedex.py IS that form
+# (pending issue 87).  Non-default / battle-distinct forms (Floette-Eternal, Minior-Meteor,
+# Aegislash-Blade, Gastrodon-East, ...) already have their own pokedex entries and are never
+# remapped because ``dex_key(species) in pokedex`` is checked first.
+_DEFAULT_FORM_ALIASES = {
+    # cosmetic defaults of species that carry cosmeticFormes (plus Mothim)
+    'vivillonmeadow': 'Vivillon',
+    'unowna': 'Unown',
+    'deerlingspring': 'Deerling',
+    'sawsbuckspring': 'Sawsbuck',
+    'shelloswest': 'Shellos',
+    'gastrodonwest': 'Gastrodon',
+    'flabebered': 'Flabébé',
+    'floettered': 'Floette',
+    'florgesred': 'Florges',
+    'furfrounatural': 'Furfrou',
+    'burmyplant': 'Burmy',
+    'mothimplant': 'Mothim',
+    'mothimsandy': 'Mothim',
+    'mothimtrash': 'Mothim',
+    'miniorred': 'Minior',
+    'alcremievanillacream': 'Alcremie',
+    # default battle-form names Showdown writes on export
+    'aegislashshield': 'Aegislash',
+    'basculinredstriped': 'Basculin',
+    'cherrimovercast': 'Cherrim',
+    'darmanitanstandard': 'Darmanitan',
+    'darmanitangalarstandard': 'Darmanitan-Galar',
+    'giratinaaltered': 'Giratina',
+    'gourgeistaverage': 'Gourgeist',
+    'hoopaconfined': 'Hoopa',
+    'indeedeem': 'Indeedee',
+    'keldeoordinary': 'Keldeo',
+    'landorusincarnate': 'Landorus',
+    'lycanrocmidday': 'Lycanroc',
+    'meloettaaria': 'Meloetta',
+    'mimikyudisguised': 'Mimikyu',
+    'morpekofullbelly': 'Morpeko',
+    'oricoriobaile': 'Oricorio',
+    'pumpkabooaverage': 'Pumpkaboo',
+    'shayminland': 'Shaymin',
+    'thundurusincarnate': 'Thundurus',
+    'tornadusincarnate': 'Tornadus',
+    'toxtricityamped': 'Toxtricity',
+    'urshifusinglestrike': 'Urshifu',
+    'wishiwashisolo': 'Wishiwashi',
+    'xerneasactive': 'Xerneas',
+    'zygarde50': 'Zygarde',
+}
+_COSMETIC_FORM_MAP = None
+
+
+def _cosmetic_form_map():
+    """``dex_key(form) -> canonical species name`` for every entry listed in ``pokedex[*]['cosmeticFormes']``
+    plus Showdown's default form suffixes (pending issue 87)."""
+    global _COSMETIC_FORM_MAP
+    if _COSMETIC_FORM_MAP is None:
+        mapping = dict(_DEFAULT_FORM_ALIASES)
+        for base_key, entry in pokedex.items():
+            for forme in entry.get('cosmeticFormes') or ():
+                fk = dex_key(forme)
+                if fk not in pokedex:
+                    mapping[fk] = unicodedata.normalize('NFC', entry['name'])
+        _COSMETIC_FORM_MAP = mapping
+    return _COSMETIC_FORM_MAP
+
+
+def _canonical_species(name):
+    """Resolve a cosmetic or Showdown default form name to its canonical pokedex species name;
+    real distinct forms already in ``pokedex`` and unknown names are returned unchanged."""
+    key = dex_key(name)
+    if key in pokedex:
+        return name
+    mapped = _cosmetic_form_map().get(key)
+    if mapped is not None:
+        return mapped
+    if key.startswith('minior') and key.endswith('meteor') and 'miniormeteor' in pokedex:
+        return 'Minior-Meteor'
+    return name
 
 
 def _team_regex():
@@ -79,6 +163,11 @@ def normalize_team_text(text):
             m = _TEAM_NICKNAME_LINE.match(line)
             if m and m.group(2) not in ('M', 'F'):
                 line = m.group(2) + (m.group(3) or '') + (' @ ' + m.group(4) if m.group(4) else '')
+            sm = _TEAM_SPECIES_TAIL.match(line)
+            if sm:
+                canon = _canonical_species(sm.group(1).strip())
+                if canon != sm.group(1).strip():
+                    line = canon + sm.group(2)
         else:
             m = _TEAM_META_LINE.match(line)
             if m and m.group(1) not in _TEAM_META_FIELDS:

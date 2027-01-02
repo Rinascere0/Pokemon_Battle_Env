@@ -258,18 +258,43 @@ def play_game(job, strict=False, max_rounds=300):
             think[pid] += time.perf_counter() - start
             calls[pid] += 1
         options, value = thought_of(player, kind)
-        labels[pid].append([KIND_CODE[kind], action_id(action, player), options, value])
-        return action
+        aid = action_id(action, player) if action is not None else -1
+        return action, [KIND_CODE[kind], aid, options, value]
 
     while not env.done:
-        actions = {}
+        actions, turn_labels, in_turn_labels = {}, {}, []
+        trace_start = len(env.trace)
         try:
             for pid in env.to_act:
-                actions[pid] = ask(pid, env.kind)
+                action, label = ask(pid, env.kind)
+                actions[pid] = action
+                turn_labels[pid] = label
         except Aborted as exc:               # it handed in an action the engine rejects
             env.abort(exc.pid)
             break
-        env.step(actions, in_turn=lambda e, pid: ask(pid, IN_TURN, forced=True))
+
+        def on_in_turn(e, pid):
+            action, label = ask(pid, IN_TURN, forced=True)
+            in_turn_labels.append((pid, label))
+            return action
+
+        env.step(actions, in_turn=on_in_turn)
+        # Commit only the labels whose actions actually entered env.trace (pending issue 80:
+        # an aborted game's rejected or unexecuted decision never reaches trace, so appending
+        # before step made labels_line_up report false mismatches on aborted records).
+        in_turn_iter = iter(in_turn_labels)
+        for entry in env.trace[trace_start:]:
+            if entry[0] == IN_TURN:
+                t_pid = entry[1]
+                for l_pid, label in in_turn_iter:
+                    if l_pid == t_pid:
+                        labels[l_pid].append(label)
+                        break
+            else:
+                acts = entry[1]
+                for pid in (0, 1):
+                    if acts.get(pid, -1) >= 0 and pid in turn_labels:
+                        labels[pid].append(turn_labels[pid])
     return {
         'sides': [spec_a, spec_b], 'seed': seed, 'teams': [team_a, team_b],
         'winner': env.winner, 'outcome': env.outcome, 'aborted_by': env.aborted_by,

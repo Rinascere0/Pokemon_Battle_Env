@@ -116,7 +116,7 @@ DEX_FIELDS = {
     'baseForme': ('unwired', 'the form that a form is a form of (the team reader follows baseSpecies and changesFrom)'),
     'forme': ('unwired', "the form's own name, after the species'"),
     'formeOrder': ('unwired', 'the order the forms of a species are listed in'),
-    'cosmeticFormes': ('unwired', 'forms that look different and play the same'),
+    'cosmeticFormes': ('read by the team reader', 'forms that look different and play the same (mapped to base species by data/teams.py)'),
     'requiredAbility': ('unwired', 'what a form needs to be sent out as it'),
     'requiredItem': ('unwired', 'a form that is sent out only while it holds it'),
     'requiredItems': ('unwired', 'a form that is sent out only while it holds one of them'),

@@ -2483,3 +2483,44 @@ class AZMoveIsConvertedOnce(unittest.TestCase):
             self.assertEqual(mine(plain), [], move['name'])                                 # no Z move without the Z
             self.assertEqual(bool(theirs(plain)), not boost, move['name'])
         self.assertIs(raw['item'], move)                                   # the caller's action is not rewritten
+
+
+class EjectButtonOnPursuitDuringUTurn(unittest.TestCase):
+    """Pending issue 107: a Pokemon holding Eject Button uses U-turn and is hit by the foe's
+    slower Pursuit; Eject Button switches it out once, and U-turn does not switch its side a
+    second time."""
+
+    @staticmethod
+    def _sheet(species, item, ability, evs, nature, moves, times=6):
+        block = '%s @ %s\nAbility: %s\nEVs: %s\n%s Nature\n%s' % (
+            species, item, ability, evs, nature, '\n'.join('- ' + m for m in moves))
+        return '\n\n'.join(block for _ in range(times))
+
+    def test_eject_button_and_pursuit_on_u_turn_switches_only_once(self):
+        crobat = self._sheet('Crobat', 'Eject Button', 'Inner Focus', '252 Atk / 252 Spe', 'Jolly',
+                             ['U-turn', 'Roost', 'Taunt', 'Protect'])
+        golisopod = self._sheet('Golisopod', 'Leftovers', 'Emergency Exit', '252 HP / 252 Atk', 'Adamant',
+                                ['Pursuit', 'First Impression', 'Liquidation', 'Leech Life'])
+        flow = _battle(crobat, golisopod, seed=1).flow
+        lead = {'type': ActionType.Switch, 'item': 0}
+        flow.submit({0: lead, 1: lead})
+        cro = flow.players[0].get_pivot()
+        goli = flow.players[1].get_pivot()
+        # Ensure Crobat moves before Golisopod (Crobat base 130 vs Golisopod base 40)
+        self.assertGreater(cro.Spe, goli.Spe)
+
+        act0 = {'type': ActionType.Common, 'item': cro.move_infos[0]}      # U-turn
+        act1 = {'type': ActionType.Common, 'item': goli.move_infos[0]}     # Pursuit
+        flow.submit({0: act0, 1: act1})
+
+        # First stop: Eject Button triggered on Pursuit's hit -> asks seat 0 to switch once
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (0,)))
+        self.assertIsNone(cro.item)                                        # Eject Button consumed
+
+        # Seat 0 sends in slot 1
+        flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
+
+        # Must NOT ask seat 0 a second time for U-turn: the turn ends and Round 2 opens
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (TURN, (0, 1)))
+        self.assertEqual(flow.players[0].pivot, 1)                         # slot 1 stayed on the field
+        self.assertEqual(flow.game.Round, 2)

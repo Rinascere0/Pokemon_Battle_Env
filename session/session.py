@@ -273,6 +273,7 @@ class Session(object):
         game.log_text = ''
         game.ended_outside = False
         game.env.reset()
+        game.Round = 0                          # multi-game sessions start each game at round 0 (pending 158)
         battle = self.battle = Battle(game, game.env, game.players)
         battle.stop_between_rounds = True
         self._on = True

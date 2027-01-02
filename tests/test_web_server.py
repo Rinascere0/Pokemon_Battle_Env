@@ -3397,5 +3397,36 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
         self.assertFalse(link._ticker.alive)
 
 
+class NoQtDependencyTests(unittest.TestCase):
+    """Pending issue 165: ``app.web_server`` must import and serve ``/api/config``,
+    ``/api/presets`` and ``/api/team/preview`` in a fresh interpreter with PyQt5 blocked."""
+
+    def test_web_server_imports_and_serves_without_pyqt5(self):
+        import subprocess
+        code = (
+            "import json, sys, urllib.request\n"
+            "class _BlockQt:\n"
+            "    def find_spec(self, name, path, target=None):\n"
+            "        if name == 'PyQt5' or name.startswith('PyQt5.'):\n"
+            "            raise ModuleNotFoundError(\"No module named 'PyQt5'\")\n"
+            "sys.meta_path.insert(0, _BlockQt())\n"
+            "import app.web_server as ws\n"
+            "srv = ws.WebServer(web_host='127.0.0.1', web_port=0)\n"
+            "srv.start()\n"
+            "try:\n"
+            "    port = srv.port\n"
+            "    cfg = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/config').read())\n"
+            "    presets = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/presets').read())\n"
+            "    req = urllib.request.Request(f'http://127.0.0.1:{port}/api/team/preview',\n"
+            "        data=json.dumps({'text': 'bad'}).encode(), headers={'Content-Type': 'application/json'})\n"
+            "    prev = json.loads(urllib.request.urlopen(req).read())\n"
+            "    assert len(cfg['preset_tags']) > 0 and len(presets) == 500 and prev['check']['status'] == 'invalid'\n"
+            "finally:\n"
+            "    srv.stop()\n"
+        )
+        proc = subprocess.run([sys.executable, '-c', code], cwd=ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

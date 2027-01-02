@@ -64,5 +64,32 @@ class UnnerveIsSaidInEnglish(unittest.TestCase):
                          "Satoshi's Entei makes the Pokémon on the field too nervous to eat berries!")
 
 
+class BurnUpRemovesTypeInEnglish(unittest.TestCase):
+    """Pending issue 144: ``remove_type`` had no wording branch (a duplicate ``add_type`` shadowed it)."""
+
+    def test_remove_type_reads_in_english(self):
+        self.assertEqual(_line('remove_type', 'Fire'), "Satoshi's Entei lost its Fire type!")
+
+    def test_burn_up_in_a_real_turn_says_it_lost_its_fire_type(self):
+        import contextlib, io, random
+        from data.teams import parse_team_sheet
+        from engine.ids import ActionType
+        from session.log import BattleLog
+        from tests.fixtures import _one_turn, _send_leads, _two_teams
+
+        moltres = ("Moltres @ Leftovers\nAbility: Pressure\nEVs: 252 SpA\nTimid Nature\n"
+                   "- Burn Up\n- Air Slash\n- Roost\n- Protect")
+        blissey = ("Blissey @ Leftovers\nAbility: Natural Cure\nEVs: 252 HP\nBold Nature\n"
+                   "- Splash\n- Growl\n- Tail Whip\n- Celebrate")
+        game = _two_teams('\n\n'.join([moltres] * 6), '\n\n'.join([blissey] * 6))
+        game.g.log.reset(game.g.players)
+        random.seed(1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            _one_turn(game, (0, 0))
+        said = '\n'.join(game.g.log.log_text)
+        self.assertIn("lost its Fire type!", said)
+        self.assertNotIn('Fire', game.g.players[0].get_pivot().attr)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -350,5 +350,56 @@ class PresetNamingTests(unittest.TestCase):
         self.assertIn('Gastrodon-East', [p.name for p in pkms])
 
 
+class CosmeticFormesTests(unittest.TestCase):
+    """Pending issue 87: Showdown cosmetic form names (``Florges-White``, ``Vivillon-Meadow``,
+    ``Unown-A``, ``Deerling-Summer``, ...) and Showdown default battle-form suffixes normalize
+    to their canonical pokedex species without altering distinct battle forms."""
+
+    @staticmethod
+    def _sheet_with_lead(lead_line, ability='Flower Veil', moves=('Moonblast', 'Wish', 'Protect', 'Aromatherapy')):
+        filler = 'Magikarp @ Leftovers\nAbility: Swift Swim\n- Splash\n- Tackle\n- Flail\n- Bubble'
+        lead = lead_line + '\nAbility: ' + ability + '\n' + '\n'.join('- ' + m for m in moves)
+        return '\n\n'.join([lead] + [filler] * 5)
+
+    def test_cosmetic_and_default_form_names_parse_to_canonical_species(self):
+        cases = (
+            ('Florges-White @ Leftovers', 'Flower Veil', ('Moonblast', 'Wish', 'Protect', 'Aromatherapy'), 'Florges'),
+            ('Vivillon-Meadow @ Leftovers', 'Compound Eyes', ('Hurricane', 'Sleep Powder', 'Quiver Dance', 'Bug Buzz'), 'Vivillon'),
+            ('Vivillon-Polar @ Leftovers', 'Compound Eyes', ('Hurricane', 'Sleep Powder', 'Quiver Dance', 'Bug Buzz'), 'Vivillon'),
+            ('Unown-A @ Leftovers', 'Levitate', ('Hidden Power Fire', 'Hidden Power Ice', 'Protect', 'Rest'), 'Unown'),
+            ('Unown-B @ Leftovers', 'Levitate', ('Hidden Power Fire', 'Hidden Power Ice', 'Protect', 'Rest'), 'Unown'),
+            ('Deerling-Summer @ Leftovers', 'Chlorophyll', ('Return', 'Jump Kick', 'Leech Seed', 'Synthesis'), 'Deerling'),
+            ('Deerling-Spring @ Leftovers', 'Chlorophyll', ('Return', 'Jump Kick', 'Leech Seed', 'Synthesis'), 'Deerling'),
+            ('Flabébé-White @ Leftovers', 'Flower Veil', ('Moonblast', 'Wish', 'Protect', 'Aromatherapy'), 'Flabébé'),
+            ('Flabébé-Blue @ Leftovers', 'Flower Veil', ('Moonblast', 'Wish', 'Protect', 'Aromatherapy'), 'Flabébé'),
+            ('Furfrou-Dandy @ Leftovers', 'Fur Coat', ('Return', 'Cotton Guard', 'Toxic', 'Rest'), 'Furfrou'),
+            ('Minior-Red @ Leftovers', 'Shields Down', ('Shell Smash', 'Acrobatics', 'Power Gem', 'Earth Power'), 'Minior'),
+            ('Minior-Blue-Meteor @ Leftovers', 'Shields Down', ('Shell Smash', 'Acrobatics', 'Power Gem', 'Earth Power'), 'Minior-Meteor'),
+            ('Aegislash-Shield @ Leftovers', 'Stance Change', ("King's Shield", 'Shadow Ball', 'Flash Cannon', 'Shadow Sneak'), 'Aegislash'),
+        )
+        for header, ability, moves, expected in cases:
+            with self.subTest(header=header):
+                pkms = parse_team_sheet(self._sheet_with_lead(header, ability, moves))
+                self.assertEqual(pkms[0].name, expected)
+
+    def test_nickname_gender_and_item_survive_cosmetic_normalization(self):
+        text = self._sheet_with_lead('Snowy (Florges-White) (F) @ Leftovers')
+        pkms = parse_team_sheet(text)
+        self.assertEqual((pkms[0].name, pkms[0].gender, pkms[0].item), ('Florges', 'F', 'Leftovers'))
+
+    def test_distinct_forms_and_unknown_species_are_not_remapped(self):
+        eternal = parse_team_sheet(self._sheet_with_lead(
+            'Floette-Eternal @ Leftovers', 'Flower Veil', ('Moonblast', 'Light of Ruin', 'Wish', 'Protect')))
+        self.assertEqual(eternal[0].name, 'Floette-Eternal')
+        east = parse_team_sheet(self._sheet_with_lead(
+            'Gastrodon-East @ Leftovers', 'Storm Drain', ('Scald', 'Earth Power', 'Recover', 'Clear Smog')))
+        self.assertEqual(east[0].name, 'Gastrodon-East')
+        blade = parse_team_sheet(self._sheet_with_lead(
+            'Aegislash-Blade @ Leftovers', 'Stance Change', ("King's Shield", 'Shadow Ball', 'Flash Cannon', 'Shadow Sneak')))
+        self.assertEqual(blade[0].name, 'Aegislash-Blade')
+        with self.assertRaises(TeamParseError):
+            parse_team_sheet(self._sheet_with_lead('NotARealMon-Blue @ Leftovers'))
+
+
 if __name__ == '__main__':
     unittest.main()
