@@ -46,6 +46,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -805,6 +806,26 @@ class SeveralGames(unittest.TestCase):
                          [(DECIDED, record['final']['rounds']) for _, record, _ in played])
         self.assertEqual([len(g['points']) for g in mine['games']],
                          [len(record['points']) for _, record, _ in played])
+
+    def test_every_game_in_a_row_opens_its_lead_request_at_round_zero(self):
+        """Pending issue 158: game 2 and game 3 on one session used to carry the previous game's
+        final round count into their lead request."""
+        played = [plays()[name] for name in ('short_game', 'u_turn', 'voluntary_switch')]
+        server = Counting()
+        # Record the 'round' observed by seat 0 at each game's lead request
+        lead_rounds = []
+        from engine.battle import Battle
+        orig_step = Battle.step
+
+        def spy_step(battle, request_id, actions):
+            req = battle.pending
+            if req is not None and req.kind == 'lead':
+                lead_rounds.append(battle.observe(0)['round'])
+            return orig_step(battle, request_id, actions)
+
+        with mock.patch.object(Battle, 'step', spy_step):
+            G.quiet(G.play_sessioned, [(record, job) for job, record, _ in played], server=server)
+        self.assertEqual(lead_rounds, [0, 0, 0])
 
 
 class ComputerSeats(OnAShell):

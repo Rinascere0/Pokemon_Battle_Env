@@ -15,9 +15,26 @@
 - **四处登录对话框定时器槽不再直接断言（原第 172 条）**：`tests/test_ui_lobby.py` 的 `OnlineTests.login_as`、`OnlineTests.cancelled`、`OnTheServerTests.go_online` 与 `tests/test_web_client_js.py` 的 `LobbyTests.login` 均改为在槽内只记录所见模态控件（`isinstance(..., LoginDialog)` / `is not None` 才操作），把断言移到调用返回后的测试体并附带 `seen`、`launch_state`、`start_enabled`、`chips` 诊断信息，避免 PyQt5 槽内未捕获异常触发 `qFatal`（退出码 134）中止整套测试。新增 `test_login_helpers_do_not_assert_inside_qt_timer_slot` 回归测试。
 - **预置队伍分级口径确认（原第 90 条，维持现状）**：按用户 2027-01-02 决定，预置队伍分级维持按队伍集编号段划分（`PRESET_TIERS`），不按 Showdown 禁用表重分或改队；从待修清单关闭第 90 条并同步更新 `CLAUDE.md` 说明。
 - **验收：** `tests.test_equivalence.EngineChanged`（含新回归）、`tests.test_ui_lobby`（连跑多遍验证稳定）、`tests.test_web_client_js.LobbyTests`、`tools/check_docs.py` 全绿。
-- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 90、120、130、172 条；同步更新 `CLAUDE.md`。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 90、120、130、172 条，并同步清理总览表中 31 条正文已关闭的历史残留行使总览表与正文一一对应；同步更新 `CLAUDE.md`。
 
-## 2027-01-01
+### #211 — Legacy AI weighs accuracy below half HP and gates OHKO moves (pending issues 116, 117)
+
+- **未过半看期望，过半或秒杀只看伤害（原第 116 条）**：`ai/legacy/tool.py` 新增共享的 `hit_chance`（问 `engine/queries.py` 的 `accuracy`，含天气、特性、道具与能力等级，必中招答 `1.0`）与 `rate_move`，Alpha（`find_best_move`）与 Beta（`find_threaten_move`）共用。命中伤害低于目标当前 HP 的一半时按期望 `dmg * acc` 计分；达到一半（过半 / 2HKO）或满血（秒杀）产生质变时，直接按原始伤害计分、不乘命中率。`calc_dmg` 保持纯命中伤害口径，不改动既有类型相性测试；顺带补齐 `tool.py:gen_stats` 中性格项的 `.lower()`（此前遇 `Calm`/`Careful` 等带 `SpD` 的性格会 `KeyError`）。
+- **一击必杀非必要或有可靠方案不放（原第 117 条）**：当同一出招方还有另一招可用非 OHKO 招式满足"必中（命中率 100%）且打掉至少一半 HP（含必中秒杀）"或"高命中（≥ 80%）直接秒杀"时，OHKO 招式评分为 `0`（不放）；仅在被墙或别无他招能打时才允许选用，且按期望（`acc * target_hp`，默认三成血量）计分，不再按整条 HP 虚高或误触发 Beta 的半血威胁档。结实等免疫照旧由 `check_useful` 拦截。
+- **等价场景同步：** 因声明的旧 AI 评分改动使 `both_in_turn` 旧种子 179 轨迹偏移，在 `tests/equivalence_scenarios.json` 将该场景重选至种子 59（同预置 `[352, 385]`、同座位，126 点 / 56 回合，满足 `both_in_turn` 全部特征与断言）。
+- **验收：** `tests.test_old_ai.AccuracyAndOhkoPolicyTests` 7 条回归（改前 5/7 失败、改后全绿）；`tests.test_old_ai` 27 条、`tests.test_engine_moves`、`tests.test_views` 全绿；`lib` 分组门禁 182/182、`tools` 分组门禁（含 `test_equivalence` / `test_session` / `test_wire`）全绿；Alpha 对 Beta 60 局烟测全部打完、0 异常。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 116、117 条。
+
+### #212 — Core edges: cosmetic forms, Burn Up log, multi-game round reset, Qt-free web server, Eject Button on Pursuit, and aborted-game labels (pending issues 80, 87, 107, 144, 158, 165)
+
+- **外观形态与默认形态名正常解析（原第 87 条）**：`data/teams.py` 的 `normalize_team_text` 增加外观形态映射（覆盖 `data/pokedex.py` 全部 109 条 `cosmeticFormes` 与 Showdown 导出的默认形态后缀如 `Vivillon-Meadow`、`Unown-A`、`Deerling-Spring`、`Flabébé-White`、`Aegislash-Shield`、`Minior-<色>-Meteor`）；仅在 `dex_key` 不在图鉴时才归并到本体，保留昵称/性别/道具，不碰 `Floette-Eternal`/`Gastrodon-East`/`Aegislash-Blade` 等独立形态，未知物种照旧报 `TeamParseError`。`data/dex.py` 将 `cosmeticFormes` 状态更新为 `read by the team reader`。
+- **Burn Up 战报措辞（原第 144 条）**：`session/log.py` 删掉重复的 `elif event == 'add_type':` 死分支，补上 `elif event == 'remove_type': log = 'lost its ' + val + ' type!'`，实测 Moltres 用 Burn Up 后战报输出 `lost its Fire type!`。
+- **连打多局第二局起首发问答回合归零（原第 158 条）**：`session/session.py` 的 `Session._game()` 每局开头加 `game.Round = 0`，连打三局时每局首发请求的 `round` 均为 `0`。
+- **`app/web_server.py` 摆脱 PyQt5 传递导入（原第 165 条）**：将原在对话框模块里的无 Qt 逻辑分别抽到 `ui/preset_catalog.py`（预置目录与标签搜索）、`ui/team_check.py`（队伍解析校验与摘要）、`ui/setup_choices.py`（`TeamChoice`/`BattleSetup`/AI 档位文案/联机串解析），原三个对话框模块原名重导出保持兼容（`team_preview.check_team` 保留对 `parse_team_sets` 补丁的转发）；`app/web_server.py` 改导无 Qt 模块并核准说明与 [`WEB_CLIENT.md`](WEB_CLIENT.md) 措辞。独立子进程屏蔽 `PyQt5` 启动 `WebServer` 实测 `/api/config`、`/api/presets`、`/api/team/preview` 全部 200 通过。
+- **U-turn + 逃出包带 + 追打不再换两次（原第 107 条）**：`engine/turn.py` 的 `PursuitTail.go()` 在返回 `UsersOwn` 前检查使用者是否仍是本方在场宝可梦（`get_pivot() is self.user`）——被追打触发逃出包带换下后，替补留在场上，不再触发 U-turn 的第二次换人。同步更新 `tests/test_engine_turn.py` 的 `TheFramesOfANestedMove.test_the_switches_come_nested_and_in_order` 断言为单次换人（保留嵌套帧栈校验与拒换分支）。607 局规则语料全绿无回归。
+- **中止对局采集记录标签与轨迹严格对齐（原第 80 条）**：`ai/neural/record.py` 的 `play_game` 缓存每步待定标签，仅在 `env.step` 返回后按实际写入 `env.trace` 的动作提交标签（并防 `action is None`）；无论在 `ask`、`_prepare` 还是回合内 `in_turn` 中止，`labels_line_up` 均保持 `True`，汇总不再对中止对局误报。
+- **验收：** 6 组新回归共 10 条（改前全红、改后全绿）；`engine` 分组门禁 401/401、`rules` 组 350/350（含 607 局语料与 `test_rules_registry`）；受影响的 8 个模块（`test_read_team`、`test_team_text`、`test_log_wording`、`test_rl_collect`、`test_session`、`test_ui_setup_parts`、`test_ui_setup`、`test_web_server`）296/296 全绿；`check_docs` 0 断链。
+- **文档：** [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 删掉第 80、87、107、144、158、165 条；同步核准 `CLAUDE.md` 与 [`WEB_CLIENT.md`](WEB_CLIENT.md) 对 `web_server` 依赖的措辞。
 
 ### #210 — BetaPlayer stops crashing in its own code (pending issue 76)
 

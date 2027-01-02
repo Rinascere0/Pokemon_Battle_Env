@@ -358,6 +358,225 @@ class BetaPlayerCrashTests(unittest.TestCase):
             random.setstate(state)
 
 
+class AccuracyAndOhkoPolicyTests(unittest.TestCase):
+    """Pending issues 116 and 117: Alpha and Beta weight accuracy when on-hit damage does not cross a
+    qualitative threshold (< 50% HP), ignore accuracy when it does (>= 50% / KO), and pick OHKO moves
+    only when necessary (no sure >= 50% plan and no reliable non-OHKO KO)."""
+
+    @staticmethod
+    def _obs(my_moves, foe_species='Blissey', foe_item='Leftovers', foe_ability='Natural Cure',
+             *, for_beta=False, evs='4 HP / 252 SpA / 252 Spe', nature='Modest',
+             species='Alakazam'):
+        lead = ('%s @ Leftovers\nAbility: Rough Skin\nEVs: %s\n%s Nature\n'
+                % (species, evs, nature)) + '\n'.join('- ' + m for m in my_moves)
+        my_sheet = '\n\n'.join([lead] + [DITTO] * 5)
+        foe_lead = _block(foe_species, foe_item, foe_ability, ['Splash', 'Growl', 'Tail Whip', 'Celebrate'])
+        foe_sheet = '\n\n'.join([foe_lead] * 6)
+        players = [BetaPlayer() if for_beta else AlphaPlayer(), RandomPlayer()]
+        game = SyncGame(players)
+        for player, text in zip(players, (my_sheet, foe_sheet)):
+            player.load_team(parse_team_sheet(text))
+            for pkm in player.pkms:
+                pkm.calc_stat(game.g.env)
+        _send_leads(game)
+        state = copy.deepcopy(game.g.get_state(0))
+        if for_beta:
+            mine, foes, env = state['my_team'], state['foe_team'], state['env']
+            for pkm in foes['pkms']:
+                tool2.calc_stats(pkm, tool2.get_moveset(tool2.pkm_to_key(pkm['name'])), env)
+        return state
+
+    @staticmethod
+    def _best_alpha(state):
+        mine = state['my_team']
+        foes = state['foe_team']
+        mv, score = tool.find_best_move(mine['pkms'][mine['pivot']], foes['pkms'][foes['pivot']],
+                                        state['env'], mine['masks']['move'])
+        return mv['name'] if mv else None, score
+
+    @staticmethod
+    def _best_beta(state):
+        mine = state['my_team']
+        foes = state['foe_team']
+        _, threat = tool2.find_threaten_move(mine['pkms'][mine['pivot']], foes['pkms'][foes['pivot']],
+                                             state['env'], mine['masks']['move'])
+        return threat['move']['name'] if threat.get('move') else None, threat['dmg']
+
+    def test_below_half_hp_weights_by_accuracy(self):
+        """Sub-50% moves have no qualitative change: Thunderbolt @ 100% beats the same move @ 30%,
+        and the score scales by queries.accuracy (pending issue 116)."""
+        from data.moves import Moves
+        state = self._obs(['Thunderbolt', 'Tackle', 'Growl', 'Tail Whip'], foe_species='Blissey')
+        mine, foes, env = state['my_team'], state['foe_team'], state['env']
+        me, foe = mine['pkms'][mine['pivot']], foes['pkms'][foes['pivot']]
+        tb = Moves['thunderbolt']
+        weak_acc = dict(tb, accuracy=30)
+        self.assertAlmostEqual(tool.hit_chance(me, foe, weak_acc, env), 0.3)
+        raw = tool.calc_dmg(me, foe, tb, env)
+        hp = tool.gen_stats(foe)['hp'] * foe['hp_perc']
+        self.assertLess(raw, 0.5 * hp)                       # confirm non-qualitative regime (< 50%)
+        self.assertAlmostEqual(tool.rate_move(me, foe, weak_acc, env, raw), raw * 0.3)
+        self.assertAlmostEqual(tool.rate_move(me, foe, tb, env, raw), raw)
+
+        # Same damage, 100% vs 30% accuracy, in BOTH Alpha and Beta
+        with mock.patch.dict(Moves['tackle'], {'accuracy': 30, 'basePower': 90, 'type': 'Electric', 'category': 'Special'}):
+            self.assertEqual(self._best_alpha(state)[0], 'Thunderbolt')
+            state_b = self._obs(['Thunderbolt', 'Tackle', 'Growl', 'Tail Whip'],
+                                foe_species='Blissey', for_beta=True)
+            self.assertEqual(self._best_beta(state_b)[0], 'Thunderbolt')
+
+        # 100% Thunderbolt vs 70% Thunder when both stay < 50% and Thunderbolt has higher expectation
+        state_cmp = self._obs(['Thunderbolt', 'Thunder', 'Growl', 'Tail Whip'], foe_species='Blissey')
+        me_c, foe_c = state_cmp['my_team']['pkms'][0], state_cmp['foe_team']['pkms'][0]
+        tb_raw = tool.calc_dmg(me_c, foe_c, Moves['thunderbolt'], state_cmp['env'])
+        th_raw = tool.calc_dmg(me_c, foe_c, Moves['thunder'], state_cmp['env'])
+        hp_c = tool.gen_stats(foe_c)['hp']
+        self.assertLess(th_raw, 0.5 * hp_c)
+        self.assertGreater(tb_raw, th_raw * 0.7)
+        self.assertEqual(self._best_alpha(state_cmp)[0], 'Thunderbolt')
+        state_cmp_b = self._obs(['Thunderbolt', 'Thunder', 'Growl', 'Tail Whip'],
+                                foe_species='Blissey', for_beta=True)
+        self.assertEqual(self._best_beta(state_cmp_b)[0], 'Thunderbolt')
+
+    def test_qualitative_half_hp_and_ko_ignore_accuracy(self):
+        """When raw damage crosses >= 50% (过半) or >= 100% (秒杀), raw damage is used without
+        discounting by accuracy (pending issue 116)."""
+        from data.moves import Moves
+        # Against frail Abra: Thunder (70%, special) crosses KO -> rated at raw damage, not 0.7x
+        state = self._obs(['Thunderbolt', 'Thunder', 'Quick Attack', 'Tackle'], foe_species='Abra')
+        mine, foes, env = state['my_team'], state['foe_team'], state['env']
+        me, foe = mine['pkms'][mine['pivot']], foes['pkms'][foes['pivot']]
+        th = Moves['thunder']
+        raw_th = tool.calc_dmg(me, foe, th, env)
+        hp = tool.gen_stats(foe)['hp'] * foe['hp_perc']
+        self.assertGreaterEqual(raw_th, hp)
+        self.assertAlmostEqual(tool.rate_move(me, foe, th, env, raw_th), raw_th)
+        # Thunder (110 BP, 70%) deals more raw than Thunderbolt (90 BP, 100%): both KO -> raw wins
+        self.assertGreater(raw_th, tool.calc_dmg(me, foe, Moves['thunderbolt'], env))
+        self.assertEqual(self._best_alpha(state)[0], 'Thunder')
+        state_b = self._obs(['Thunderbolt', 'Thunder', 'Quick Attack', 'Tackle'],
+                            foe_species='Abra', for_beta=True)
+        self.assertEqual(self._best_beta(state_b)[0], 'Thunder')
+
+        # Crossing 50% with an inaccurate move (70% Thunder) beats an accurate move staying < 50%
+        # (Thunder Shock: 40 BP, 100% acc vs Thunder: 110 BP, 70% acc)
+        state_half = self._obs(['Thunder Shock', 'Thunder', 'Growl', 'Tail Whip'], foe_species='Blissey')
+        foe_h = state_half['foe_team']['pkms'][0]
+        me_h = state_half['my_team']['pkms'][0]
+        ts_raw = tool.calc_dmg(me_h, foe_h, Moves['thundershock'], state_half['env'])
+        th_raw = tool.calc_dmg(me_h, foe_h, Moves['thunder'], state_half['env'])
+        hp_h = tool.gen_stats(foe_h)['hp']
+        target_cur_hp = th_raw                               # th_raw == 100% (KO), ts_raw ~36% (< 50%)
+        self.assertLess(ts_raw, 0.5 * target_cur_hp)
+        self.assertGreaterEqual(th_raw, target_cur_hp)
+        self.assertLess(target_cur_hp, hp_h)
+        foe_h['hp_perc'] = target_cur_hp / hp_h
+        self.assertEqual(self._best_alpha(state_half)[0], 'Thunder')
+
+        state_half_b = self._obs(['Thunder Shock', 'Thunder', 'Growl', 'Tail Whip'],
+                                 foe_species='Blissey', for_beta=True)
+        foe_hb = state_half_b['foe_team']['pkms'][0]
+        foe_hb['hp_perc'] = target_cur_hp / foe_hb['maxhp']
+        foe_hb['hp'] = target_cur_hp
+        self.assertEqual(self._best_beta(state_half_b)[0], 'Thunder')
+
+    def test_hit_chance_reads_weather_and_never_miss_moves(self):
+        """queries.accuracy integration: Thunder in rain = 1.0, sun = 0.5; Aerial Ace = 1.0."""
+        from data.moves import Moves
+        state = self._obs(['Thunder', 'Aerial Ace', 'Stone Edge', 'Fissure'])
+        mine, foes, env = state['my_team'], state['foe_team'], state['env']
+        me, foe = mine['pkms'][mine['pivot']], foes['pkms'][foes['pivot']]
+        self.assertEqual(tool.hit_chance(me, foe, Moves['aerialace'], env), 1.0)
+        self.assertAlmostEqual(tool.hit_chance(me, foe, Moves['stoneedge'], env), 0.8)
+        self.assertAlmostEqual(tool.hit_chance(me, foe, Moves['fissure'], env), 0.3)
+        env_rain = dict(env, weather={'name': 'RainDance', 'remain': 5})
+        env_sun = dict(env, weather={'name': 'sunnyday', 'remain': 5})
+        self.assertEqual(tool.hit_chance(me, foe, Moves['thunder'], env_rain), 1.0)
+        self.assertAlmostEqual(tool.hit_chance(me, foe, Moves['thunder'], env_sun), 0.5)
+
+    def test_ohko_is_suppressed_when_a_sure_or_reliable_plan_exists(self):
+        """OHKO moves are not picked when a 100%-accurate KO, a 100%-accurate >= 50% hit, or a
+        reliable (>= 80%) non-OHKO KO exists (pending issue 117)."""
+        from data.moves import Moves
+        # 1) 100%-accurate KO (Earthquake vs frail Abra): Fissure suppressed in both AIs
+        state_ko_a = self._obs(['Fissure', 'Earthquake', 'Tackle', 'Quick Attack'],
+                               foe_species='Abra', evs='4 HP / 252 Atk / 252 Spe', nature='Jolly')
+        state_ko_b = self._obs(['Fissure', 'Earthquake', 'Tackle', 'Quick Attack'],
+                               foe_species='Abra', for_beta=True,
+                               evs='4 HP / 252 Atk / 252 Spe', nature='Jolly')
+        self.assertEqual(self._best_alpha(state_ko_a)[0], 'Earthquake')
+        self.assertEqual(self._best_beta(state_ko_b)[0], 'Earthquake')
+
+        # 2) 100%-accurate >= 50% (2HKO, not KO) against bulky target: Fissure still suppressed
+        state_half = self._obs(['Fissure', 'Earthquake', 'Tackle', 'Quick Attack'],
+                               foe_species='Blissey', evs='4 HP / 252 Atk / 252 Spe', nature='Jolly')
+        foe_h = state_half['foe_team']['pkms'][0]
+        eq_raw = tool.calc_dmg(state_half['my_team']['pkms'][0], foe_h, Moves['earthquake'], state_half['env'])
+        hp_h = tool.gen_stats(foe_h)['hp']
+        foe_h['hp_perc'] = min(1.0, (eq_raw / 0.7) / hp_h)   # Earthquake deals ~70% (必中过半)
+        self.assertGreater(eq_raw, 0.5 * foe_h['hp_perc'] * hp_h)
+        self.assertEqual(self._best_alpha(state_half)[0], 'Earthquake')
+
+        state_half_b = self._obs(['Fissure', 'Earthquake', 'Tackle', 'Quick Attack'],
+                                 foe_species='Blissey', for_beta=True,
+                                 evs='4 HP / 252 Atk / 252 Spe', nature='Jolly')
+        foe_hb = state_half_b['foe_team']['pkms'][0]
+        eq_raw_b = tool.calc_dmg(state_half_b['my_team']['pkms'][0], foe_hb,
+                                 Moves['earthquake'], state_half_b['env'])
+        cur_hp_b = eq_raw_b / 0.7
+        foe_hb['hp_perc'] = min(1.0, cur_hp_b / foe_hb['maxhp'])
+        foe_hb['hp'] = min(foe_hb['maxhp'], cur_hp_b)
+        self.assertEqual(self._best_beta(state_half_b)[0], 'Earthquake')
+
+        # 3) Reliable non-OHKO KO (85% Ice move vs Gengar) suppresses 30% Sheer Cold even when
+        #    every other move is immune (Normal moves vs Ghost)
+        state_rel_a = self._obs(['Sheer Cold', 'Tackle', 'Quick Attack', 'Growl'], foe_species='Gengar')
+        state_rel_b = self._obs(['Sheer Cold', 'Tackle', 'Quick Attack', 'Growl'],
+                                foe_species='Gengar', for_beta=True)
+        with mock.patch.dict(Moves['growl'], {'category': 'Special', 'type': 'Ice', 'basePower': 120, 'accuracy': 85}):
+            self.assertEqual(self._best_alpha(state_rel_a)[0], 'Growl')
+            self.assertEqual(self._best_beta(state_rel_b)[0], 'Growl')
+
+    def test_ohko_is_chosen_when_necessary_and_rated_by_expectation(self):
+        """When walled (no sure >= 50% plan and no reliable KO), OHKO IS chosen -- and rated at its
+        expected value (30% of target HP), not 100%, so it does not falsely trigger Beta's >= 50%
+        threat tier (pending issue 117)."""
+        from data.moves import Moves
+        # Blissey walls weak chip moves (< 30% HP): Fissure is necessary and wins
+        moves = ['Fissure', 'Constrict', 'Wrap', 'Growl']
+        state = self._obs(moves, foe_species='Blissey')
+        mine, foes, env = state['my_team'], state['foe_team'], state['env']
+        me, foe = mine['pkms'][0], foes['pkms'][0]
+        hp = tool.gen_stats(foe)['hp']
+        self.assertLess(tool.calc_dmg(me, foe, Moves['constrict'], env), 0.3 * hp)
+        self.assertEqual(self._best_alpha(state)[0], 'Fissure')
+
+        state_b = self._obs(moves, foe_species='Blissey', for_beta=True)
+        name_b, perc_b = self._best_beta(state_b)
+        self.assertEqual(name_b, 'Fissure')
+        self.assertAlmostEqual(perc_b, 0.3, places=2)
+        threatens, _ = tool2.find_threaten_move(state_b['my_team']['pkms'][0],
+                                                state_b['foe_team']['pkms'][0],
+                                                state_b['env'], state_b['my_team']['masks']['move'])
+        self.assertNotIn('fissure', threatens)
+
+    def test_ohko_is_chosen_when_no_other_move_can_hit(self):
+        """Against Gengar, Normal moves are immune: if Sheer Cold is the ONLY move that can hit,
+        it is necessary and gets chosen."""
+        moves = ['Sheer Cold', 'Tackle', 'Quick Attack', 'Growl']
+        self.assertEqual(self._best_alpha(self._obs(moves, foe_species='Gengar'))[0], 'Sheer Cold')
+        self.assertEqual(self._best_beta(self._obs(moves, foe_species='Gengar', for_beta=True))[0], 'Sheer Cold')
+
+    def test_sturdy_still_blocks_ohko(self):
+        """check_useful asks queries.turned_away: once Sturdy is known on the target, OHKO is blocked
+        and never chosen even when walled."""
+        moves = ['Fissure', 'Constrict', 'Wrap', 'Growl']
+        for for_beta, fn in ((False, self._best_alpha), (True, self._best_beta)):
+            state = self._obs(moves, foe_species='Aggron', foe_ability='Sturdy', for_beta=for_beta)
+            state['foe_team']['pkms'][0]['ability'] = 'Sturdy'      # revealed in the observation
+            self.assertNotEqual(fn(state)[0], 'Fissure')
+
+
 class GamesThatWereAbortedTests(unittest.TestCase):
     """Games AlphaPlayer against itself through the training environment (preset teams) that were aborted on ``master``
     before the fix of pending issue 83: AlphaPlayer had to send in a Pokemon, had no counter on its bench, and named a
